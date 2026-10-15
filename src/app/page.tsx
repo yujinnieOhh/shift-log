@@ -1,69 +1,78 @@
-import Image from "next/image";
+import { createClient } from "@/lib/supabase/server";
+import { listEntriesByDate } from "@/lib/db/entries";
+import { today, toTimeString } from "@/lib/date";
+import { STATUS_LABEL } from "@/lib/db/types";
+import { addTestEntry } from "./actions";
+import { logout } from "./login/actions";
 
-export default function Home() {
-  return (
-    <div className="flex flex-col flex-1 items-center justify-center bg-zinc-50 font-sans dark:bg-black">
-      <main className="flex flex-1 w-full max-w-3xl flex-col items-center justify-between py-32 px-16 bg-white dark:bg-black sm:items-start">
-        <Image
-          className="dark:invert h-5 w-[100px]"
-          src="/next.svg"
-          alt="Next.js logo"
-          width={100}
-          height={20}
-          priority
-        />
-        <div className="flex flex-col items-center gap-6 text-center sm:items-start sm:text-left">
-          <h1 className="max-w-xs text-3xl font-semibold leading-10 tracking-tight text-black dark:text-zinc-50">
-            To get started, edit the{" "}
-            <code className="rounded bg-black/[.06] px-1.5 py-0.5 font-mono text-[0.9em] dark:bg-white/[.08]">
-              page.tsx
-            </code>{" "}
-            file.
-          </h1>
-          <p className="max-w-md text-lg leading-8 text-zinc-600 dark:text-zinc-400">
-            Looking for a starting point or more instructions? Head over to{" "}
-            <a
-              href="https://vercel.com/templates?framework=next.js&utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-              className="font-medium text-zinc-950 dark:text-zinc-50"
-            >
-              Templates
-            </a>{" "}
-            or the{" "}
-            <a
-              href="https://nextjs.org/learn?utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-              className="font-medium text-zinc-950 dark:text-zinc-50"
-            >
-              Learning
-            </a>{" "}
-            center.
-          </p>
-        </div>
-        <div className="flex flex-col gap-4 text-base font-medium sm:flex-row">
-          <a
-            className="flex h-12 w-full items-center justify-center gap-2 rounded-full bg-foreground px-5 text-background transition-colors hover:bg-[#383838] dark:hover:bg-[#ccc] md:w-[158px]"
-            href="https://vercel.com/new?utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-            target="_blank"
-            rel="noopener noreferrer"
-          >
-            <Image
-              className="dark:invert h-[14px] w-4"
-              src="/vercel.svg"
-              alt="Vercel logomark"
-              width={16}
-              height={14}
-            />
-            Deploy Now
-          </a>
-          <a
-            className="flex h-12 w-full items-center justify-center rounded-full border border-solid border-black/[.08] px-5 transition-colors hover:border-transparent hover:bg-black/[.04] dark:border-white/[.145] dark:hover:bg-[#1a1a1a] md:w-[158px]"
-            href="https://nextjs.org/docs?utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-            target="_blank"
-            rel="noopener noreferrer"
-          >
-            Documentation
-          </a>
-        </div>
+/**
+ * 연결 확인용 임시 화면 (수요일). 목요일에 실제 일지 화면을 직접 만들면서 교체할 것.
+ * 확인 항목: 로그인 세션 유지 → 오늘 날짜(KST) 조회 → 저장 → 새로고침 후 유지.
+ */
+export default async function Home() {
+  if (!process.env.NEXT_PUBLIC_SUPABASE_URL) {
+    return (
+      <main className="p-6">
+        <p>
+          <code>.env.local</code> 이 없습니다. <code>.env.local.example</code> 을 복사해 Supabase URL 과 anon key 를
+          넣고 dev 서버를 다시 켜 주세요.
+        </p>
       </main>
-    </div>
+    );
+  }
+
+  const supabase = await createClient();
+  const date = today();
+  let entries: Awaited<ReturnType<typeof listEntriesByDate>> = [];
+  let loadError: string | null = null;
+  try {
+    entries = await listEntriesByDate(supabase, date);
+  } catch (e) {
+    loadError = e instanceof Error ? e.message : String(e);
+  }
+
+  return (
+    <main className="mx-auto flex max-w-2xl flex-col gap-6 p-6">
+      <header className="flex items-center justify-between">
+        <h1 className="text-xl font-bold">연결 확인 — {date} (KST)</h1>
+        <form action={logout}>
+          <button type="submit" className="text-sm underline">로그아웃</button>
+        </form>
+      </header>
+
+      <form action={addTestEntry} className="flex gap-2">
+        <input
+          name="content"
+          placeholder="테스트 항목 내용"
+          required
+          className="flex-1 rounded border px-3 py-2"
+        />
+        <button type="submit" className="rounded bg-neutral-900 px-3 py-2 text-white">
+          저장
+        </button>
+      </form>
+
+      {loadError && (
+        <p role="alert" className="rounded border border-red-300 bg-red-50 p-3 text-sm text-red-800">
+          조회 실패: {loadError}
+          <br />
+          로그인 계정이 members 명단에 없으면 RLS 때문에 빈 결과가 오거나 저장이 거부됩니다.
+        </p>
+      )}
+
+      <ul className="divide-y rounded border">
+        {entries.length === 0 && (
+          <li className="p-3 text-sm text-neutral-500">오늘 항목이 없습니다.</li>
+        )}
+        {entries.map((e) => (
+          <li key={e.id} className="flex items-baseline gap-3 p-3 text-sm">
+            <span className="font-mono tabular-nums text-neutral-500">{toTimeString(e.created_at)}</span>
+            <span className="rounded border px-1.5 text-xs">{e.category}</span>
+            <span className="flex-1">{e.content}</span>
+            {e.status && <span className="text-xs">{STATUS_LABEL[e.status]}</span>}
+          </li>
+        ))}
+      </ul>
+    </main>
   );
 }

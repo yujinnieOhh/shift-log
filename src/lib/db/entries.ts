@@ -1,0 +1,35 @@
+import type { SupabaseClient } from "@supabase/supabase-js";
+import type { LogEntry, NewLogEntry } from "./types";
+
+/**
+ * 일지 항목 조회·저장. 브라우저/서버 어느 쪽 클라이언트든 넘겨서 쓴다.
+ * 모든 함수는 실패 시 throw 한다. 호출하는 쪽(자동 저장 등)이 잡아서 "저장 실패" 표시·재시도를 처리한다.
+ */
+
+/** 특정 날짜의 일지 (작성 순). */
+export async function listEntriesByDate(
+  supabase: SupabaseClient,
+  date: string,
+): Promise<LogEntry[]> {
+  const { data, error } = await supabase
+    .from("log_entries")
+    .select("*")
+    .eq("entry_date", date)
+    .order("created_at", { ascending: true });
+  if (error) throw error;
+  return data as LogEntry[];
+}
+
+/** 새 항목 생성. DB 가 채운 id·시각이 포함된 행을 돌려준다. */
+export async function createEntry(
+  supabase: SupabaseClient,
+  entry: NewLogEntry,
+): Promise<LogEntry> {
+  const { data, error } = await supabase
+    .from("log_entries")
+    .insert(entry)
+    .select()
+    .single();
+  if (error) throw error;
+  return data as LogEntry;
+}

@@ -1,0 +1,40 @@
+/**
+ * 날짜 유틸. 이 앱의 "날짜"는 전부 한국 시간(KST) 기준 YYYY-MM-DD 문자열이다.
+ * Supabase 서버는 UTC 라 서버의 current_date 에 기대면 밤 9시 이후 날짜가 하루 밀린다.
+ * 그래서 entry_date 는 항상 여기서 만든 값을 명시적으로 보낸다.
+ */
+
+const KST = "Asia/Seoul";
+
+/** Date → "YYYY-MM-DD" (KST). 인자가 없으면 지금. */
+export function toDateString(date: Date = new Date()): string {
+  // sv-SE 로케일은 ISO 와 같은 "YYYY-MM-DD" 형식을 돌려준다.
+  return new Intl.DateTimeFormat("sv-SE", { timeZone: KST }).format(date);
+}
+
+/** 오늘 날짜 (KST). */
+export function today(): string {
+  return toDateString();
+}
+
+/** "YYYY-MM-DD" 에 n 일 더하기. 달력 날짜만 다루므로 UTC 정오 기준으로 계산해 DST·시간대 영향을 피한다. */
+export function addDays(dateStr: string, n: number): string {
+  const [y, m, d] = dateStr.split("-").map(Number);
+  const t = Date.UTC(y, m - 1, d + n, 12);
+  return new Date(t).toISOString().slice(0, 10);
+}
+
+/** timestamptz 문자열 → "HH:mm" (KST). 작성·수정·상태 변경 시각 표시용. */
+export function toTimeString(iso: string): string {
+  return new Intl.DateTimeFormat("ko-KR", {
+    timeZone: KST,
+    hour: "2-digit",
+    minute: "2-digit",
+    hour12: false,
+  }).format(new Date(iso));
+}
+
+/** timestamptz 문자열 → "YYYY-MM-DD HH:mm" (KST). */
+export function toDateTimeString(iso: string): string {
+  return `${toDateString(new Date(iso))} ${toTimeString(iso)}`;
+}
