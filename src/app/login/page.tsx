@@ -24,7 +24,7 @@ export default function LoginPage() {
             type="email"
             autoComplete="username"
             required
-            className="rounded border px-3 py-2"
+            className="rounded-md border border-border bg-surface px-3 py-2"
           />
         </label>
         <label className="flex flex-col gap-1 text-sm">
@@ -34,18 +34,18 @@ export default function LoginPage() {
             type="password"
             autoComplete="current-password"
             required
-            className="rounded border px-3 py-2"
+            className="rounded-md border border-border bg-surface px-3 py-2"
           />
         </label>
         {state.error && (
-          <p role="alert" className="text-sm text-red-700">
+          <p role="alert" className="text-sm text-need-t">
             {state.error}
           </p>
         )}
         <button
           type="submit"
           disabled={pending}
-          className="rounded bg-neutral-900 px-3 py-2 text-white disabled:opacity-50"
+          className="rounded bg-ink px-3 py-2 text-on-ink hover:bg-ink-hover disabled:opacity-50"
         >
           {pending ? "로그인 중…" : "로그인"}
         </button>

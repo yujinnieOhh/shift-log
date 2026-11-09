@@ -45,29 +45,29 @@ export default async function Home() {
           name="content"
           placeholder="테스트 항목 내용"
           required
-          className="flex-1 rounded border px-3 py-2"
+          className="flex-1 rounded-md border border-border bg-surface px-3 py-2"
         />
-        <button type="submit" className="rounded bg-neutral-900 px-3 py-2 text-white">
+        <button type="submit" className="rounded bg-ink px-3 py-2 text-on-ink hover:bg-ink-hover">
           저장
         </button>
       </form>
 
       {loadError && (
-        <p role="alert" className="rounded border border-red-300 bg-red-50 p-3 text-sm text-red-800">
+        <p role="alert" className="rounded border border-need-bd bg-need-bg p-3 text-sm text-need-t">
           조회 실패: {loadError}
           <br />
           로그인 계정이 members 명단에 없으면 RLS 때문에 빈 결과가 오거나 저장이 거부됩니다.
         </p>
       )}
 
-      <ul className="divide-y rounded border">
+      <ul className="divide-y divide-border rounded-md border border-border bg-surface">
         {entries.length === 0 && (
-          <li className="p-3 text-sm text-neutral-500">오늘 항목이 없습니다.</li>
+          <li className="p-3 text-sm text-text-3">오늘 항목이 없습니다.</li>
         )}
         {entries.map((e) => (
           <li key={e.id} className="flex items-baseline gap-3 p-3 text-sm">
-            <span className="font-mono tabular-nums text-neutral-500">{toTimeString(e.created_at)}</span>
-            <span className="rounded border px-1.5 text-xs">{e.category}</span>
+            <span className="num text-text-3">{toTimeString(e.created_at)}</span>
+            <span className="rounded-sm border border-border px-1.5 text-xs">{e.category}</span>
             <span className="flex-1">{e.content}</span>
             {e.status && <span className="text-xs">{STATUS_LABEL[e.status]}</span>}
           </li>
