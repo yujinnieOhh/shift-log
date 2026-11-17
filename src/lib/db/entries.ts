@@ -20,14 +20,17 @@ export async function listEntriesByDate(
   return data as LogEntry[];
 }
 
-/** 새 항목 생성. DB 가 채운 id·시각이 포함된 행을 돌려준다. */
+/**
+ * 새 항목 저장. DB 가 채운 시각이 포함된 행을 돌려준다.
+ * insert 가 아니라 upsert(id 기준)라서, 응답을 못 받은 채 같은 id 로 재시도해도 행이 하나만 남는다.
+ */
 export async function createEntry(
   supabase: SupabaseClient,
   entry: NewLogEntry,
 ): Promise<LogEntry> {
   const { data, error } = await supabase
     .from("log_entries")
-    .insert(entry)
+    .upsert(entry, { onConflict: "id" })
     .select()
     .single();
   if (error) throw error;

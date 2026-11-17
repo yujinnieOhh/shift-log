@@ -1,22 +1,28 @@
 import { createClient } from "@/lib/supabase/server";
 import { listEntriesByDate } from "@/lib/db/entries";
+import { listCategories } from "@/lib/db/categories";
 import { today } from "@/lib/date";
+import type { Category, LogEntry } from "@/lib/db/types";
 import { DateHeader } from "@/components/log/DateHeader";
-import { EntryList } from "@/components/log/EntryList";
+import { LogBoard } from "@/components/log/LogBoard";
 import { logout } from "./login/actions";
 
 /**
- * 일지 페이지. 서버 컴포넌트에서 날짜의 항목을 읽어 그린다.
- * FE-02: 오늘 날짜 고정, 읽기 전용. 작성(FE-03~)·날짜 이동(FE-09)은 이후 단계에서 추가.
+ * 일지 페이지. 서버에서 그 날짜의 항목과 카테고리 목록을 읽어 LogBoard(클라이언트)에 넘긴다.
+ * 지금은 오늘 날짜 고정. 날짜 이동은 FE-09·FE-10 에서 추가.
  */
 export default async function LogPage() {
   const date = today();
   const supabase = await createClient();
 
-  let entries: Awaited<ReturnType<typeof listEntriesByDate>> = [];
+  let entries: LogEntry[] = [];
+  let categories: Category[] = [];
   let loadError: string | null = null;
   try {
-    entries = await listEntriesByDate(supabase, date);
+    [entries, categories] = await Promise.all([
+      listEntriesByDate(supabase, date),
+      listCategories(supabase),
+    ]);
   } catch (e) {
     loadError = e instanceof Error ? e.message : String(e);
   }
@@ -37,7 +43,8 @@ export default async function LogPage() {
           일지를 불러오지 못했습니다. 새로고침해 주세요. ({loadError})
         </p>
       ) : (
-        <EntryList entries={entries} />
+        // key=date: 날짜가 바뀌면 LogBoard 를 새로 만들어 이전 날짜의 state 가 섞이지 않게 한다.
+        <LogBoard key={date} date={date} initialEntries={entries} categories={categories} />
       )}
     </main>
   );
