@@ -1,9 +1,11 @@
 "use client";
 
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import type { Category } from "@/lib/db/types";
 
 type Props = {
+  /** 이 일지의 날짜. 쓰다 만 내용을 날짜별로 따로 보관하는 데 쓴다. */
+  date: string;
   categories: Category[];
   /** 저장을 실제로 수행한다. 실패하면 throw. 성공해야 입력창이 비워진다. */
   onSubmit: (input: { id: string; category: string; content: string }) => Promise<void>;
@@ -11,21 +13,78 @@ type Props = {
 
 const CUSTOM = "__custom__";
 
+/** 쓰다 만 새 항목. 저장(Enter) 전에 새로고침·탭 닫힘이 있어도 남도록 브라우저에 임시 보관한다. */
+type Draft = { selected: string | null; custom: string; content: string };
+const EMPTY: Draft = { selected: null, custom: "", content: "" };
+const draftKey = (date: string) => `shiftlog:draft:${date}`;
+
+function readDraft(date: string): Draft {
+  try {
+    const raw = localStorage.getItem(draftKey(date));
+    if (!raw) return EMPTY;
+    const d = JSON.parse(raw) as Partial<Draft>;
+    return {
+      selected: typeof d.selected === "string" ? d.selected : null,
+      custom: typeof d.custom === "string" ? d.custom : "",
+      content: typeof d.content === "string" ? d.content : "",
+    };
+  } catch {
+    return EMPTY; // 저장소를 못 쓰는 환경(시크릿 창 등)에서도 화면은 정상 동작
+  }
+}
+
+function writeDraft(date: string, draft: Draft) {
+  try {
+    if (!draft.content && !draft.custom && !draft.selected) localStorage.removeItem(draftKey(date));
+    else localStorage.setItem(draftKey(date), JSON.stringify(draft));
+  } catch {
+    /* 임시 보관은 편의 기능이라 실패해도 무시 */
+  }
+}
+
+const subscribeNothing = () => () => {};
+
 /**
  * 새 항목 작성. 카테고리 버튼을 누르면 선택 + 입력창 포커스, 내용 입력 후 Enter(또는 추가)로 저장.
- * 선택한 카테고리는 저장 후에도 유지돼 같은 분류를 연달아 쓸 수 있다.
+ * 임시 보관 값은 브라우저에만 있으므로, 서버가 그린 화면과 어긋나지 않게 브라우저에서 한 번 더 그릴 때 읽는다.
  */
-export function Composer({ categories, onSubmit }: Props) {
-  const [selected, setSelected] = useState<string | null>(null); // 카테고리 이름 또는 CUSTOM
-  const [custom, setCustom] = useState("");
-  const [content, setContent] = useState("");
+export function Composer(props: Props) {
+  const onClient = useSyncExternalStore(subscribeNothing, () => true, () => false);
+  return (
+    <ComposerForm
+      key={onClient ? "client" : "server"}
+      initial={onClient ? readDraft(props.date) : EMPTY}
+      persist={onClient}
+      {...props}
+    />
+  );
+}
+
+function ComposerForm({
+  date,
+  categories,
+  onSubmit,
+  initial,
+  persist,
+}: Props & { initial: Draft; persist: boolean }) {
+  const [selected, setSelected] = useState<string | null>(initial.selected); // 카테고리 이름 또는 CUSTOM
+  const [custom, setCustom] = useState(initial.custom);
+  const [content, setContent] = useState(initial.content);
   const [saving, setSaving] = useState(false);
   const [message, setMessage] = useState<string | null>(null);
 
-  const contentRef = useRef<HTMLInputElement>(null);
+  const formRef = useRef<HTMLFormElement>(null);
+  const contentRef = useRef<HTMLTextAreaElement>(null);
   const customRef = useRef<HTMLInputElement>(null);
   // 저장이 끝나기 전까지 같은 id 를 유지한다. 실패 후 다시 눌러도 같은 행으로 저장돼 중복이 생기지 않는다.
   const pendingId = useRef<string | null>(null);
+
+  // 입력이 바뀔 때마다 임시 보관.
+  // 서버가 그린 첫 화면(persist=false)은 보관 값을 아직 읽지 않은 빈 상태라, 여기서 쓰면 보관 값을 지워 버린다.
+  useEffect(() => {
+    if (!persist) return;
+    writeDraft(date, { selected, custom, content });
+  }, [persist, date, selected, custom, content]);
 
   const category = selected === CUSTOM ? custom.trim() : selected;
 
@@ -62,20 +121,20 @@ export function Composer({ categories, onSubmit }: Props) {
       setContent("");
     } catch {
       // 입력한 내용은 그대로 둔다. 다시 Enter 를 누르면 같은 id 로 재시도된다.
-      setMessage("저장하지 못했습니다. 인터넷 연결을 확인하고 다시 시도해 주세요.");
+      setMessage("저장하지 못했습니다. 내용은 그대로 있습니다. 인터넷 연결을 확인하고 다시 시도해 주세요.");
     } finally {
       setSaving(false);
       contentRef.current?.focus();
     }
   }
 
-  const chip =
-    "h-8 rounded-md border px-3 text-body font-medium transition-colors";
+  const chip = "h-8 rounded-md border px-3 text-body font-medium transition-colors";
   const chipOff = "border-border-strong bg-surface text-text hover:bg-surface-2";
   const chipOn = "border-ink bg-ink text-on-ink";
 
   return (
     <form
+      ref={formRef}
       onSubmit={handleSubmit}
       className="flex flex-col gap-3 rounded-md border border-border bg-surface p-3 shadow-sm"
     >
@@ -119,15 +178,25 @@ export function Composer({ categories, onSubmit }: Props) {
         )}
       </div>
 
-      <div className="flex gap-2">
-        <input
+      <div className="flex items-end gap-2">
+        <textarea
           ref={contentRef}
           value={content}
+          rows={2}
           onChange={(e) => setContent(e.target.value)}
-          placeholder={category ? `${category} — 내용을 입력하고 Enter` : "카테고리를 고르고 내용을 입력하세요"}
+          onKeyDown={(e) => {
+            // Enter = 저장, Shift+Enter = 줄바꿈. 한글 조합 중 Enter 는 무시(두 번 저장 방지).
+            if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) {
+              e.preventDefault();
+              formRef.current?.requestSubmit();
+            }
+          }}
+          placeholder={
+            category ? `${category} — 내용을 입력하고 Enter (줄바꿈은 Shift+Enter)` : "카테고리를 고르고 내용을 입력하세요"
+          }
           aria-label="내용"
           autoComplete="off"
-          className="h-10 min-w-0 flex-1 rounded-md border border-border-strong bg-surface px-3 text-body placeholder:text-text-3"
+          className="max-h-48 min-h-[3.75rem] min-w-0 flex-1 resize-none field-sizing-content rounded-md border border-border-strong bg-surface px-3 py-2 text-body placeholder:text-text-3"
         />
         <button
           type="submit"

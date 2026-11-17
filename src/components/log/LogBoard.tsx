@@ -2,7 +2,7 @@
 
 import { useMemo, useState } from "react";
 import { createClient } from "@/lib/supabase/client";
-import { createEntry } from "@/lib/db/entries";
+import { createEntry, updateEntry } from "@/lib/db/entries";
 import type { Category, LogEntry } from "@/lib/db/types";
 import { Composer } from "./Composer";
 import { EntryList } from "./EntryList";
@@ -28,10 +28,15 @@ export function LogBoard({ date, initialEntries, categories }: Props) {
     setEntries((prev) => [...prev.filter((e) => e.id !== saved.id), saved]);
   }
 
+  async function saveContent(id: string, content: string) {
+    const saved = await updateEntry(supabase, id, { content });
+    setEntries((prev) => prev.map((e) => (e.id === id ? saved : e)));
+  }
+
   return (
     <div className="flex flex-col gap-4">
-      <Composer categories={categories} onSubmit={addEntry} />
-      <EntryList entries={entries} />
+      <Composer date={date} categories={categories} onSubmit={addEntry} />
+      <EntryList entries={entries} onSaveContent={saveContent} />
     </div>
   );
 }

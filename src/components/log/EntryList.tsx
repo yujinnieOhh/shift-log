@@ -2,7 +2,13 @@ import type { LogEntry } from "@/lib/db/types";
 import { EntryRow } from "./EntryRow";
 
 /** 하루치 일지 목록. 비어 있으면 안내 문구. */
-export function EntryList({ entries }: { entries: LogEntry[] }) {
+export function EntryList({
+  entries,
+  onSaveContent,
+}: {
+  entries: LogEntry[];
+  onSaveContent?: (id: string, content: string) => Promise<void>;
+}) {
   if (entries.length === 0) {
     return (
       <p className="rounded-md border border-dashed border-border-strong px-3 py-6 text-center text-text-3">
@@ -13,7 +19,7 @@ export function EntryList({ entries }: { entries: LogEntry[] }) {
   return (
     <ul className="overflow-hidden rounded-md border border-border">
       {entries.map((e) => (
-        <EntryRow key={e.id} entry={e} />
+        <EntryRow key={e.id} entry={e} onSaveContent={onSaveContent} />
       ))}
     </ul>
   );

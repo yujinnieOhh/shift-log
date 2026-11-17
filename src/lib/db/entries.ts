@@ -36,3 +36,23 @@ export async function createEntry(
   if (error) throw error;
   return data as LogEntry;
 }
+
+/**
+ * 항목 일부 수정. 바꾸려는 칸만 보낸다(예: 내용만, 상태만).
+ * 칸 단위로 보내기 때문에 내용 저장과 상태 변경이 겹쳐도 서로의 값을 덮어쓰지 않는다.
+ * updated_at 은 DB 트리거가 갱신한다.
+ */
+export async function updateEntry(
+  supabase: SupabaseClient,
+  id: string,
+  patch: Partial<Pick<LogEntry, "content" | "category" | "status" | "entry_date" | "movie_id">>,
+): Promise<LogEntry> {
+  const { data, error } = await supabase
+    .from("log_entries")
+    .update(patch)
+    .eq("id", id)
+    .select()
+    .single();
+  if (error) throw error;
+  return data as LogEntry;
+}
