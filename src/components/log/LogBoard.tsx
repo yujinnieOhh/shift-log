@@ -3,7 +3,7 @@
 import { useMemo, useState } from "react";
 import { createClient } from "@/lib/supabase/client";
 import { createEntry, updateEntry } from "@/lib/db/entries";
-import type { Category, LogEntry } from "@/lib/db/types";
+import type { Category, LogEntry, Status } from "@/lib/db/types";
 import { Composer } from "./Composer";
 import { EntryList } from "./EntryList";
 
@@ -30,13 +30,28 @@ export function LogBoard({ date, initialEntries, categories }: Props) {
 
   async function saveContent(id: string, content: string) {
     const saved = await updateEntry(supabase, id, { content });
-    setEntries((prev) => prev.map((e) => (e.id === id ? saved : e)));
+    // 응답에서 "내가 바꾼 칸"만 반영한다. 내용 저장과 상태 저장의 응답이 뒤바뀌어 도착해도 서로를 되돌리지 않는다.
+    setEntries((prev) =>
+      prev.map((e) => (e.id === id ? { ...e, content: saved.content, updated_at: saved.updated_at } : e)),
+    );
+  }
+
+  async function saveStatus(id: string, status: Status | null) {
+    // 상태 칸만 보낸다. 바뀐 시각(status_changed_at)은 DB 트리거가 찍어서 돌려준다.
+    const saved = await updateEntry(supabase, id, { status });
+    setEntries((prev) =>
+      prev.map((e) =>
+        e.id === id
+          ? { ...e, status: saved.status, status_changed_at: saved.status_changed_at, updated_at: saved.updated_at }
+          : e,
+      ),
+    );
   }
 
   return (
     <div className="flex flex-col gap-4">
       <Composer date={date} categories={categories} onSubmit={addEntry} />
-      <EntryList entries={entries} onSaveContent={saveContent} />
+      <EntryList entries={entries} onSaveContent={saveContent} onSaveStatus={saveStatus} />
     </div>
   );
 }

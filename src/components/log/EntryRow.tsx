@@ -1,65 +1,91 @@
 "use client";
 
 import { useState } from "react";
-import type { LogEntry } from "@/lib/db/types";
-import { toTimeString } from "@/lib/date";
-import { useAutosave } from "@/lib/useAutosave";
+import type { LogEntry, Status } from "@/lib/db/types";
+import { formatChangedAt, toTimeString } from "@/lib/date";
+import { useAutosave, type SaveState } from "@/lib/useAutosave";
 import { SaveError, SaveIndicator } from "./SaveIndicator";
 import { StatusChip } from "./StatusChip";
+import { StatusPicker } from "./StatusPicker";
 
 type Props = {
   entry: LogEntry;
-  /** 내용 저장. 실패하면 throw. 넘기지 않으면 읽기 전용 줄이 된다. */
+  /** 내용 저장. 실패하면 throw. 넘기지 않으면 내용은 읽기 전용. */
   onSaveContent?: (id: string, content: string) => Promise<void>;
+  /** 상태 저장. 실패하면 throw. 넘기지 않으면 상태는 칩으로만 보여 준다. */
+  onSaveStatus?: (id: string, status: Status | null) => Promise<void>;
 };
 
+/** 두 저장(내용·상태) 중 더 급한 쪽을 줄의 저장 상태로 보여 준다. */
+const PRIORITY: SaveState[] = ["error", "saving", "pending", "saved", "idle"];
+const worst = (a: SaveState, b: SaveState) => (PRIORITY.indexOf(a) <= PRIORITY.indexOf(b) ? a : b);
+
 /**
- * 일지 한 줄: 작성 시각 · 카테고리 · 내용 · 저장 상태 · 상태 칩.
- * 내용은 클릭하면 그 자리에서 고칠 수 있고, 입력이 멈추면 자동 저장된다.
+ * 일지 한 줄: 작성 시각 · 카테고리 · 내용 · 저장 상태 · 상태 변경 시각 · 상태 버튼.
+ * 내용은 클릭하면 그 자리에서 고칠 수 있고, 입력이 멈추면 자동 저장된다. 상태는 누르는 즉시 저장된다.
  */
-export function EntryRow({ entry, onSaveContent }: Props) {
-  // 화면의 글자는 내가 치고 있는 값(draft)이 기준. 서버에서 돌아온 값으로 덮어쓰지 않는다.
+export function EntryRow({ entry, onSaveContent, onSaveStatus }: Props) {
+  // 화면에 보이는 값은 내가 방금 입력한 값이 기준. 저장 응답으로 덮어쓰지 않는다.
   const [draft, setDraft] = useState(entry.content);
   const [savedContent, setSavedContent] = useState(entry.content);
+  const [status, setStatus] = useState<Status | null>(entry.status);
 
-  const { state, change, flush, discard } = useAutosave(async (value) => {
+  const content = useAutosave(async (value) => {
     await onSaveContent?.(entry.id, value);
     setSavedContent(value);
   });
 
-  const done = entry.status === "done";
-  const editable = Boolean(onSaveContent);
+  // 상태도 같은 저장 규칙(한 번에 한 요청·최신 값만·실패 시 재시도)을 쓴다. 기다림 없이(0ms) 바로 보낸다.
+  // 훅이 문자열을 다루므로 "상태 없음"은 빈 문자열로 주고받는다.
+  const statusSave = useAutosave(async (value) => {
+    await onSaveStatus?.(entry.id, (value || null) as Status | null);
+  }, 0);
+
+  const done = status === "done";
+  const saveState = worst(content.state, statusSave.state);
+  // 저장이 끝난 상태에 대해서만 시각을 보여 준다(누른 직후에는 아직 서버 시각이 없다).
+  const changedAt =
+    status && entry.status === status && entry.status_changed_at
+      ? formatChangedAt(entry.status_changed_at, entry.entry_date)
+      : null;
 
   function handleChange(value: string) {
     setDraft(value);
     // 내용을 다 지운 상태는 저장하지 않는다(빈 줄 방지). 포커스가 빠지면 마지막 저장 값으로 되돌린다.
-    if (value.trim() === "") discard();
-    else change(value);
+    if (value.trim() === "") content.discard();
+    else content.change(value);
   }
 
   function handleBlur() {
     if (draft.trim() === "") {
       setDraft(savedContent);
-      discard();
+      content.discard();
       return;
     }
-    if (state === "pending") void flush();
+    if (content.state === "pending") void content.flush();
+  }
+
+  function handleStatus(next: Status | null) {
+    setStatus(next);
+    statusSave.change(next ?? "");
+  }
+
+  function retry() {
+    void content.flush();
+    void statusSave.flush();
   }
 
   return (
     <li className="px-3 py-2 odd:bg-surface even:bg-surface-2">
       <div className="flex items-baseline gap-3">
-        <time
-          dateTime={entry.created_at}
-          className="num shrink-0 text-meta text-text-3"
-        >
+        <time dateTime={entry.created_at} className="num shrink-0 text-meta text-text-3">
           {toTimeString(entry.created_at)}
         </time>
         <span className="shrink-0 rounded-sm border border-border-strong px-1.5 text-label font-semibold text-text-2">
           {entry.category}
         </span>
 
-        {editable ? (
+        {onSaveContent ? (
           <textarea
             value={draft}
             rows={1}
@@ -68,11 +94,7 @@ export function EntryRow({ entry, onSaveContent }: Props) {
             onBlur={handleBlur}
             onKeyDown={(e) => {
               // Enter = 수정 끝(저장), Shift+Enter = 줄바꿈. 한글 조합 중 Enter 는 무시.
-              if (
-                e.key === "Enter" &&
-                !e.shiftKey &&
-                !e.nativeEvent.isComposing
-              ) {
+              if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) {
                 e.preventDefault();
                 e.currentTarget.blur();
               }
@@ -83,17 +105,31 @@ export function EntryRow({ entry, onSaveContent }: Props) {
             }`}
           />
         ) : (
-          <p
-            className={`min-w-0 flex-1 whitespace-pre-wrap ${done ? "text-text-3 line-through" : ""}`}
-          >
+          <p className={`min-w-0 flex-1 whitespace-pre-wrap ${done ? "text-text-3 line-through" : ""}`}>
             {entry.content}
           </p>
         )}
 
-        {editable && <SaveIndicator state={state} />}
-        {entry.status && <StatusChip status={entry.status} />}
+        {(onSaveContent || onSaveStatus) && <SaveIndicator state={saveState} />}
+
+        {changedAt && (
+          <time
+            dateTime={entry.status_changed_at ?? undefined}
+            title="상태를 바꾼 시각"
+            aria-label={`상태 변경 시각 ${changedAt}`}
+            className="num shrink-0 text-meta text-text-3"
+          >
+            {changedAt}
+          </time>
+        )}
+
+        {onSaveStatus ? (
+          <StatusPicker value={status} onChange={handleStatus} />
+        ) : (
+          status && <StatusChip status={status} />
+        )}
       </div>
-      {state === "error" && <SaveError onRetry={() => void flush()} />}
+      {saveState === "error" && <SaveError onRetry={retry} />}
     </li>
   );
 }

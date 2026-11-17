@@ -46,3 +46,14 @@ export function formatDateLabel(dateStr: string): string {
   const weekday = new Intl.DateTimeFormat("ko-KR", { timeZone: KST, weekday: "short" }).format(date);
   return `${y}년 ${m}월 ${d}일 (${weekday})`;
 }
+
+/**
+ * 상태 변경 시각 표시용. 그 일지 날짜와 같은 날 바뀌었으면 "14:32",
+ * 다른 날 바뀌었으면(지난 항목을 오늘 완료 처리 등) "11/17 14:32".
+ */
+export function formatChangedAt(iso: string, entryDate: string): string {
+  const changedDate = toDateString(new Date(iso));
+  if (changedDate === entryDate) return toTimeString(iso);
+  const [, m, d] = changedDate.split("-").map(Number);
+  return `${m}/${d} ${toTimeString(iso)}`;
+}

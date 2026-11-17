@@ -1,13 +1,15 @@
-import type { LogEntry } from "@/lib/db/types";
+import type { LogEntry, Status } from "@/lib/db/types";
 import { EntryRow } from "./EntryRow";
 
 /** 하루치 일지 목록. 비어 있으면 안내 문구. */
 export function EntryList({
   entries,
   onSaveContent,
+  onSaveStatus,
 }: {
   entries: LogEntry[];
   onSaveContent?: (id: string, content: string) => Promise<void>;
+  onSaveStatus?: (id: string, status: Status | null) => Promise<void>;
 }) {
   if (entries.length === 0) {
     return (
@@ -19,7 +21,7 @@ export function EntryList({
   return (
     <ul className="overflow-hidden rounded-md border border-border">
       {entries.map((e) => (
-        <EntryRow key={e.id} entry={e} onSaveContent={onSaveContent} />
+        <EntryRow key={e.id} entry={e} onSaveContent={onSaveContent} onSaveStatus={onSaveStatus} />
       ))}
     </ul>
   );
