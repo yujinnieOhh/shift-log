@@ -38,3 +38,11 @@ export function toTimeString(iso: string): string {
 export function toDateTimeString(iso: string): string {
   return `${toDateString(new Date(iso))} ${toTimeString(iso)}`;
 }
+
+/** "YYYY-MM-DD" → "2026년 11월 9일 (일)" 처럼 사람이 읽는 날짜 라벨 (KST). */
+export function formatDateLabel(dateStr: string): string {
+  const [y, m, d] = dateStr.split("-").map(Number);
+  const date = new Date(Date.UTC(y, m - 1, d, 12));
+  const weekday = new Intl.DateTimeFormat("ko-KR", { timeZone: KST, weekday: "short" }).format(date);
+  return `${y}년 ${m}월 ${d}일 (${weekday})`;
+}
