@@ -21,6 +21,21 @@ export async function listEntriesByDate(
 }
 
 /**
+ * 다가오는 일정: 기준일(보통 오늘)보다 뒤 날짜에 달린 항목 전부, 가까운 날짜부터.
+ * 예정 일정은 별도 테이블이 아니라 "표시 날짜가 미래인 일지 항목"이라서 같은 테이블을 조건만 바꿔 읽는다.
+ */
+export async function listUpcoming(supabase: SupabaseClient, after: string): Promise<LogEntry[]> {
+  const { data, error } = await supabase
+    .from("log_entries")
+    .select("*")
+    .gt("entry_date", after)
+    .order("entry_date", { ascending: true })
+    .order("created_at", { ascending: true });
+  if (error) throw error;
+  return data as LogEntry[];
+}
+
+/**
  * 새 항목 저장. DB 가 채운 시각이 포함된 행을 돌려준다.
  * insert 가 아니라 upsert(id 기준)라서, 응답을 못 받은 채 같은 id 로 재시도해도 행이 하나만 남는다.
  */

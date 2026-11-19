@@ -89,3 +89,11 @@ export function relativeDayLabel(dateStr: string, todayStr: string = today()): s
 export function logHref(dateStr: string, todayStr: string = today()): string {
   return dateStr === todayStr ? "/" : `/?date=${dateStr}`;
 }
+
+/** "YYYY-MM-DD" → "11/25 (수)" 짧은 날짜 라벨. 목록·버튼처럼 좁은 자리에 쓴다. */
+export function formatShortDate(dateStr: string): string {
+  const [y, m, d] = dateStr.split("-").map(Number);
+  const date = new Date(Date.UTC(y, m - 1, d, 12));
+  const weekday = new Intl.DateTimeFormat("ko-KR", { timeZone: KST, weekday: "short" }).format(date);
+  return `${m}/${d} (${weekday})`;
+}

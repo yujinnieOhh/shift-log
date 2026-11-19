@@ -1,8 +1,10 @@
 "use client";
 
+import Link from "next/link";
 import { useState } from "react";
 import type { LogEntry, Status } from "@/lib/db/types";
-import { formatChangedAt, toDateTimeString } from "@/lib/date";
+import { formatChangedAt, formatShortDate, logHref, relativeDayLabel, toDateTimeString } from "@/lib/date";
+import { CalendarIcon, DatePickerButton } from "@/components/DatePickerButton";
 import { useAutosave, type SaveState } from "@/lib/useAutosave";
 import { SaveError, SaveIndicator } from "./SaveIndicator";
 import { StatusChip } from "./StatusChip";
@@ -16,17 +18,32 @@ type Props = {
   onSaveStatus?: (id: string, status: Status | null) => Promise<void>;
   /** 삭제 요청(확인 창은 부모가 띄운다). 넘기지 않으면 삭제 버튼이 없다. */
   onRequestDelete?: (entry: LogEntry) => void;
+  /** 다른 날짜 일지로 옮기기. 실패하면 throw. 넘기지 않으면 옮기기 버튼이 없다. */
+  onMove?: (id: string, date: string) => Promise<void>;
+  /** true 면 맨 앞에 작성 시각 대신 "이 항목이 달린 날짜"를 보여 준다 (다가오는 일정 목록용). */
+  showDate?: boolean;
+  /** 오늘 날짜(KST). "3일 후" 같은 표시와 날짜 링크에 쓴다. */
+  today?: string;
 };
 
-/** 두 저장(내용·상태) 중 더 급한 쪽을 줄의 저장 상태로 보여 준다. */
+/** 여러 저장(내용·상태·날짜) 중 가장 급한 쪽을 줄의 저장 상태로 보여 준다. */
 const PRIORITY: SaveState[] = ["error", "saving", "pending", "saved", "idle"];
 const worst = (a: SaveState, b: SaveState) => (PRIORITY.indexOf(a) <= PRIORITY.indexOf(b) ? a : b);
 
 /**
- * 일지 한 줄: 작성 시각 · 카테고리 · 내용 · 저장 상태 · 상태 변경 시각 · 상태 버튼.
- * 내용은 클릭하면 그 자리에서 고칠 수 있고, 입력이 멈추면 자동 저장된다. 상태는 누르는 즉시 저장된다.
+ * 일지 한 줄: 작성 시각(또는 날짜) · 카테고리 · 내용 · 저장 상태 · 상태 변경 시각 · 상태 버튼 · 옮기기 · 삭제.
+ * 내용은 클릭하면 그 자리에서 고칠 수 있고, 입력이 멈추면 자동 저장된다. 상태·날짜는 누르는 즉시 저장된다.
+ * 일지 화면, 다가오는 일정, 영화 모아보기가 모두 이 한 컴포넌트를 써서 수정·저장 동작이 어디서나 같다.
  */
-export function EntryRow({ entry, onSaveContent, onSaveStatus, onRequestDelete }: Props) {
+export function EntryRow({
+  entry,
+  onSaveContent,
+  onSaveStatus,
+  onRequestDelete,
+  onMove,
+  showDate = false,
+  today,
+}: Props) {
   // 화면에 보이는 값은 내가 방금 입력한 값이 기준. 저장 응답으로 덮어쓰지 않는다.
   const [draft, setDraft] = useState(entry.content);
   const [savedContent, setSavedContent] = useState(entry.content);
@@ -43,8 +60,13 @@ export function EntryRow({ entry, onSaveContent, onSaveStatus, onRequestDelete }
     await onSaveStatus?.(entry.id, (value || null) as Status | null);
   }, 0);
 
+  // 날짜 옮기기도 같은 저장 규칙. 성공하면 부모가 목록을 갱신해 이 줄은 새 날짜 쪽으로 옮겨 간다.
+  const moveSave = useAutosave(async (value) => {
+    await onMove?.(entry.id, value);
+  }, 0);
+
   const done = status === "done";
-  const saveState = worst(content.state, statusSave.state);
+  const saveState = worst(worst(content.state, statusSave.state), moveSave.state);
   // 저장이 끝난 상태에 대해서만 시각을 보여 준다(누른 직후에는 아직 서버 시각이 없다).
   const changedAt =
     status && entry.status === status && entry.status_changed_at
@@ -88,15 +110,29 @@ export function EntryRow({ entry, onSaveContent, onSaveStatus, onRequestDelete }
   function retry() {
     void content.flush();
     void statusSave.flush();
+    void moveSave.flush();
   }
 
   return (
     <li className="px-3 py-2 odd:bg-surface even:bg-surface-2">
       <div className="flex items-baseline gap-3">
-        <time dateTime={entry.created_at} title={timeTitle} className="num shrink-0 text-meta text-text-3">
-          {/* 다른 날 미리 써 둔 항목(예정 일정)은 작성 날짜까지 보여 준다: "11/19 23:50" */}
-          {formatChangedAt(entry.created_at, entry.entry_date)}
-        </time>
+        {showDate ? (
+          <span className="flex w-28 shrink-0 items-baseline gap-1.5" title={timeTitle}>
+            <Link
+              href={logHref(entry.entry_date, today)}
+              title="이 날짜 일지 열기"
+              className="num text-label font-semibold text-plan-t hover:underline"
+            >
+              {formatShortDate(entry.entry_date)}
+            </Link>
+            <span className="text-meta text-text-3">{relativeDayLabel(entry.entry_date, today)}</span>
+          </span>
+        ) : (
+          <time dateTime={entry.created_at} title={timeTitle} className="num shrink-0 text-meta text-text-3">
+            {/* 다른 날 미리 써 둔 항목(예정 일정)은 작성 날짜까지 보여 준다: "11/19 23:50" */}
+            {formatChangedAt(entry.created_at, entry.entry_date)}
+          </time>
+        )}
         <span className="shrink-0 rounded-sm border border-border-strong px-1.5 text-label font-semibold text-text-2">
           {entry.category}
         </span>
@@ -143,6 +179,19 @@ export function EntryRow({ entry, onSaveContent, onSaveStatus, onRequestDelete }
           <StatusPicker value={status} onChange={handleStatus} />
         ) : (
           status && <StatusChip status={status} />
+        )}
+
+        {onMove && (
+          <DatePickerButton
+            value={entry.entry_date}
+            onChange={(picked) => {
+              if (picked !== entry.entry_date) moveSave.change(picked);
+            }}
+            label={`${entry.category} 항목을 다른 날짜로 옮기기`}
+            className="inline-flex h-6 w-6 items-center justify-center self-center rounded-sm text-text-3 hover:bg-surface-2 hover:text-text"
+          >
+            <CalendarIcon size={14} />
+          </DatePickerButton>
         )}
 
         {onRequestDelete && (
