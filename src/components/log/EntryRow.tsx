@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import type { LogEntry, Status } from "@/lib/db/types";
-import { formatChangedAt, toTimeString } from "@/lib/date";
+import { formatChangedAt, toDateTimeString } from "@/lib/date";
 import { useAutosave, type SaveState } from "@/lib/useAutosave";
 import { SaveError, SaveIndicator } from "./SaveIndicator";
 import { StatusChip } from "./StatusChip";
@@ -14,6 +14,8 @@ type Props = {
   onSaveContent?: (id: string, content: string) => Promise<void>;
   /** 상태 저장. 실패하면 throw. 넘기지 않으면 상태는 칩으로만 보여 준다. */
   onSaveStatus?: (id: string, status: Status | null) => Promise<void>;
+  /** 삭제 요청(확인 창은 부모가 띄운다). 넘기지 않으면 삭제 버튼이 없다. */
+  onRequestDelete?: (entry: LogEntry) => void;
 };
 
 /** 두 저장(내용·상태) 중 더 급한 쪽을 줄의 저장 상태로 보여 준다. */
@@ -24,7 +26,7 @@ const worst = (a: SaveState, b: SaveState) => (PRIORITY.indexOf(a) <= PRIORITY.i
  * 일지 한 줄: 작성 시각 · 카테고리 · 내용 · 저장 상태 · 상태 변경 시각 · 상태 버튼.
  * 내용은 클릭하면 그 자리에서 고칠 수 있고, 입력이 멈추면 자동 저장된다. 상태는 누르는 즉시 저장된다.
  */
-export function EntryRow({ entry, onSaveContent, onSaveStatus }: Props) {
+export function EntryRow({ entry, onSaveContent, onSaveStatus, onRequestDelete }: Props) {
   // 화면에 보이는 값은 내가 방금 입력한 값이 기준. 저장 응답으로 덮어쓰지 않는다.
   const [draft, setDraft] = useState(entry.content);
   const [savedContent, setSavedContent] = useState(entry.content);
@@ -70,6 +72,19 @@ export function EntryRow({ entry, onSaveContent, onSaveStatus }: Props) {
     statusSave.change(next ?? "");
   }
 
+  // 작성 시각에 마우스를 올리면 작성·마지막 변경 시각을 날짜까지 보여 준다.
+  // updated_at 은 내용이든 상태든 어느 칸이 바뀌어도 갱신되는 "마지막 변경" 시각이다.
+  const changed = entry.updated_at !== entry.created_at;
+  const timeTitle = changed
+    ? `작성 ${toDateTimeString(entry.created_at)} · 마지막 변경 ${toDateTimeString(entry.updated_at)}`
+    : `작성 ${toDateTimeString(entry.created_at)}`;
+
+  function requestDelete() {
+    // 아직 안 보낸 내용 수정은 버린다(곧 지울 줄에 저장을 시도하지 않게). 화면의 글자를 그대로 확인 창에 보여 준다.
+    content.discard();
+    onRequestDelete?.({ ...entry, content: draft.trim() || savedContent, status });
+  }
+
   function retry() {
     void content.flush();
     void statusSave.flush();
@@ -78,8 +93,9 @@ export function EntryRow({ entry, onSaveContent, onSaveStatus }: Props) {
   return (
     <li className="px-3 py-2 odd:bg-surface even:bg-surface-2">
       <div className="flex items-baseline gap-3">
-        <time dateTime={entry.created_at} className="num shrink-0 text-meta text-text-3">
-          {toTimeString(entry.created_at)}
+        <time dateTime={entry.created_at} title={timeTitle} className="num shrink-0 text-meta text-text-3">
+          {/* 다른 날 미리 써 둔 항목(예정 일정)은 작성 날짜까지 보여 준다: "11/19 23:50" */}
+          {formatChangedAt(entry.created_at, entry.entry_date)}
         </time>
         <span className="shrink-0 rounded-sm border border-border-strong px-1.5 text-label font-semibold text-text-2">
           {entry.category}
@@ -127,6 +143,26 @@ export function EntryRow({ entry, onSaveContent, onSaveStatus }: Props) {
           <StatusPicker value={status} onChange={handleStatus} />
         ) : (
           status && <StatusChip status={status} />
+        )}
+
+        {onRequestDelete && (
+          <button
+            type="button"
+            onClick={requestDelete}
+            aria-label={`${entry.category} 항목 삭제`}
+            title="삭제"
+            className="-mr-1 inline-flex h-6 w-6 shrink-0 items-center justify-center self-center rounded-sm text-text-3 hover:bg-need-bg hover:text-need-t"
+          >
+            <svg width="14" height="14" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+              <path
+                d="M3 4.5h10M6.5 4.5V3h3v1.5M4.5 4.5l.6 8a1 1 0 0 0 1 .9h3.8a1 1 0 0 0 1-.9l.6-8M6.8 7v4M9.2 7v4"
+                stroke="currentColor"
+                strokeWidth="1.3"
+                strokeLinecap="round"
+                strokeLinejoin="round"
+              />
+            </svg>
+          </button>
         )}
       </div>
       {saveState === "error" && <SaveError onRetry={retry} />}

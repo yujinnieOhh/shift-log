@@ -1,18 +1,20 @@
 import { createClient } from "@/lib/supabase/server";
 import { listEntriesByDate } from "@/lib/db/entries";
 import { listCategories } from "@/lib/db/categories";
-import { today } from "@/lib/date";
+import { parseDateParam, today } from "@/lib/date";
 import type { Category, LogEntry } from "@/lib/db/types";
-import { DateHeader } from "@/components/log/DateHeader";
+import { DateNav } from "@/components/log/DateNav";
 import { LogBoard } from "@/components/log/LogBoard";
 import { logout } from "./login/actions";
 
 /**
- * 일지 페이지. 서버에서 그 날짜의 항목과 카테고리 목록을 읽어 LogBoard(클라이언트)에 넘긴다.
- * 지금은 오늘 날짜 고정. 날짜 이동은 FE-09·FE-10 에서 추가.
+ * 일지 페이지. 주소의 ?date=YYYY-MM-DD 로 날짜를 정하고, 없거나 잘못된 값이면 오늘(KST).
+ * 서버에서 그 날짜의 항목과 카테고리 목록을 읽어 LogBoard(클라이언트)에 넘긴다.
  */
-export default async function LogPage() {
-  const date = today();
+export default async function LogPage({ searchParams }: PageProps<"/">) {
+  const params = await searchParams;
+  const explicitDate = parseDateParam(params.date);
+  const date = explicitDate ?? today();
   const supabase = await createClient();
 
   let entries: LogEntry[] = [];
@@ -29,9 +31,9 @@ export default async function LogPage() {
 
   return (
     <main className="mx-auto flex w-full max-w-3xl flex-col gap-5 px-6 py-8">
-      <div className="flex items-baseline justify-between">
-        <DateHeader date={date} />
-        <form action={logout}>
+      <div className="flex items-start justify-between gap-4">
+        <DateNav date={date} followsToday={explicitDate === null} />
+        <form action={logout} className="shrink-0 pt-1.5">
           <button type="submit" className="text-label text-text-3 hover:text-text">
             로그아웃
           </button>

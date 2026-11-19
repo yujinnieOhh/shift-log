@@ -56,3 +56,9 @@ export async function updateEntry(
   if (error) throw error;
   return data as LogEntry;
 }
+
+/** 항목 삭제. 되돌릴 수 없으므로 화면에서 반드시 확인을 받은 뒤 호출한다. */
+export async function deleteEntry(supabase: SupabaseClient, id: string): Promise<void> {
+  const { error } = await supabase.from("log_entries").delete().eq("id", id);
+  if (error) throw error;
+}

@@ -57,3 +57,35 @@ export function formatChangedAt(iso: string, entryDate: string): string {
   const [, m, d] = changedDate.split("-").map(Number);
   return `${m}/${d} ${toTimeString(iso)}`;
 }
+
+/**
+ * 주소의 ?date= 값 검사. "YYYY-MM-DD" 형식이고 실제로 있는 날짜일 때만 돌려준다.
+ * (2026-02-31 같은 값이나 엉뚱한 문자열은 null → 호출부에서 오늘로 처리)
+ */
+export function parseDateParam(value: string | string[] | undefined): string | null {
+  if (typeof value !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(value)) return null;
+  return addDays(value, 0) === value ? value : null;
+}
+
+/** 두 날짜의 차이(일). b 가 a 보다 뒤면 양수. */
+export function diffDays(a: string, b: string): number {
+  const utc = (s: string) => {
+    const [y, m, d] = s.split("-").map(Number);
+    return Date.UTC(y, m - 1, d);
+  };
+  return Math.round((utc(b) - utc(a)) / 86_400_000);
+}
+
+/** 오늘 기준으로 그 날짜가 언제인지: "오늘", "어제", "내일", "3일 전", "5일 후". */
+export function relativeDayLabel(dateStr: string, todayStr: string = today()): string {
+  const n = diffDays(todayStr, dateStr);
+  if (n === 0) return "오늘";
+  if (n === -1) return "어제";
+  if (n === 1) return "내일";
+  return n < 0 ? `${-n}일 전` : `${n}일 후`;
+}
+
+/** 일지 주소. 오늘은 날짜 없는 "/" (항상 오늘을 따라가는 주소), 그 외는 "/?date=YYYY-MM-DD". */
+export function logHref(dateStr: string, todayStr: string = today()): string {
+  return dateStr === todayStr ? "/" : `/?date=${dateStr}`;
+}

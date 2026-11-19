@@ -118,14 +118,19 @@ export function useAutosave(save: (value: string) => Promise<void>, delay = 800)
     return () => clearTimeout(t);
   }, [state]);
 
-  // 화면에서 사라질 때(날짜 이동 등): 대기 중인 값이 있으면 기다리지 말고 지금 보낸다
+  // 화면에서 사라질 때(날짜 이동 등): 대기 중인 값이 있으면 기다리지 말고 지금 한 번 보낸다.
+  // 이미 사라진 화면이라 상태 표시·재시도 타이머는 돌리지 않는다.
   useEffect(() => {
     return () => {
       if (debounce.current) clearTimeout(debounce.current);
       if (retry.current) clearTimeout(retry.current);
-      if (latest.current !== null) void run();
+      const value = latest.current;
+      if (value !== null && !inFlight.current) {
+        latest.current = null;
+        void saveRef.current(value).catch(() => {});
+      }
     };
-  }, [run]);
+  }, []);
 
   return { state, change, flush, discard };
 }
