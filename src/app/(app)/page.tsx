@@ -53,10 +53,19 @@ export default async function LogPage({ searchParams }: PageProps<"/">) {
       </DateNav>
 
       {/* key: 날짜가 바뀌면 그 날짜의 내용으로 새로 만든다. 아래 LogBoard 와 형제라서 key 가 겹치지 않게 접두어를 붙인다. */}
-      {!loadError && dayNote !== undefined && <DayNote key={`note-${date}`} date={date} initialContent={dayNote?.content ?? null} />}
+      {!loadError && dayNote !== undefined && (
+        <DayNote
+          key={`note-${date}`}
+          date={date}
+          initialContent={dayNote?.content ?? null}
+        />
+      )}
 
       {loadError ? (
-        <p role="alert" className="rounded-md border border-need-bd bg-need-bg px-3 py-2 text-need-t">
+        <p
+          role="alert"
+          className="rounded-sm border border-need-bd bg-need-bg px-3 py-2 text-need-t"
+        >
           일지를 불러오지 못했습니다. 새로고침해 주세요. ({loadError})
         </p>
       ) : (

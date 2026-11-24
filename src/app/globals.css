@@ -1,16 +1,6 @@
 @import "tailwindcss";
-/* Pretendard 가변 폰트 — 한글 글리프를 쓰는 글자 범위만 내려받는 dynamic-subset 버전 */
 @import "pretendard/dist/web/variable/pretendardvariable-dynamic-subset.css";
 
-/*
- * 디자인 토큰 (디자인시스템 v0.1, 라이트 전용)
- * Tailwind v4 는 @theme 안의 변수를 유틸리티 클래스로 만들어 준다.
- *   --color-bg        → bg-bg, text-bg, border-bg …
- *   --color-need-t    → text-need-t
- *   --radius-md       → rounded-md
- *   --font-sans       → font-sans
- * 다크 모드는 MVP 범위 밖이라 넣지 않는다. 필요해지면 디자인시스템.md 의 다크 토큰을 추가.
- */
 @theme {
   /* Tailwind 기본 팔레트(red-500 등)는 끈다. 색은 아래 토큰으로만 쓴다. */
   --color-*: initial;
@@ -66,12 +56,10 @@
   --shadow-md: 0 6px 22px -8px rgba(30, 28, 22, 0.16);
 
   /* 타이포 — 본문은 산세리프(Pretendard), 숫자·시각·날짜는 모노 */
-  --font-sans:
-    "Pretendard Variable", Pretendard, "IBM Plex Sans KR", system-ui,
+  --font-sans: "Pretendard Variable", Pretendard, "IBM Plex Sans KR", system-ui,
     "Malgun Gothic", sans-serif;
-  --font-mono:
-    var(--font-geist-mono), "IBM Plex Mono", "JetBrains Mono", ui-monospace,
-    monospace;
+  --font-mono: var(--font-geist-mono), "IBM Plex Mono", "JetBrains Mono",
+    ui-monospace, monospace;
 
   /* 글자 크기 스케일 (px → rem) */
   --text-page: 1.875rem; /* 30 */

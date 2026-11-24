@@ -37,13 +37,13 @@ export function EntryList({
 }: Props) {
   if (entries.length === 0) {
     return (
-      <p className="rounded-md border border-dashed border-border-strong px-3 py-6 text-center text-text-3">
+      <p className="rounded-sm border border-dashed border-border-strong px-3 py-6 text-center text-text-3">
         {emptyText}
       </p>
     );
   }
   return (
-    <ul className="divide-y divide-border rounded-md border border-border [&>li:first-child]:rounded-t-md [&>li:last-child]:rounded-b-md">
+    <ul className="divide-y divide-border rounded-sm border border-border [&>li:first-child]:rounded-t-sm [&>li:last-child]:rounded-b-sm">
       {entries.map((e, i) => (
         <EntryRow
           key={`${e.id}:${generation}`}
