@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { createClient } from "@/lib/supabase/client";
 import { createEntry, deleteEntry, listEntriesByDate, listUpcoming, updateEntry } from "@/lib/db/entries";
 import type { Category, LogEntry, Status } from "@/lib/db/types";
@@ -39,6 +39,13 @@ function sameEntries(a: LogEntry[], b: LogEntry[]) {
   });
 }
 
+/** 주소 끝의 #e-<항목 id> 를 읽는다. 검색 결과에서 넘어왔을 때 어느 줄을 찾아왔는지 알기 위해서다. */
+function subscribeHash(onChange: () => void) {
+  window.addEventListener("hashchange", onChange);
+  return () => window.removeEventListener("hashchange", onChange);
+}
+const readHashId = () => (window.location.hash.startsWith("#e-") ? window.location.hash.slice(3) : null);
+
 /**
  * 일지 화면의 상태를 들고 있는 컴포넌트.
  *
@@ -49,6 +56,7 @@ function sameEntries(a: LogEntry[], b: LogEntry[]) {
 export function LogBoard({ date, today, initialEntries, initialUpcoming, categories }: Props) {
   const supabase = useMemo(() => createClient(), []);
   const showUpcoming = initialUpcoming !== null;
+  const highlightId = useSyncExternalStore(subscribeHash, readHashId, () => null);
 
   const [all, setAll] = useState<LogEntry[]>(() => [...initialEntries, ...(initialUpcoming ?? [])]);
   // 목록을 서버 값으로 통째로 갈아 끼울 때 올린다 → 각 줄을 새로 만들어 줄 안의 입력값도 새 값으로 맞춘다.
@@ -155,7 +163,7 @@ export function LogBoard({ date, today, initialEntries, initialUpcoming, categor
     <div className="flex flex-col gap-4">
       <Composer date={date} today={today} categories={categories} onSubmit={addEntry} />
 
-      <EntryList entries={dayEntries} generation={generation} today={today} {...handlers} />
+      <EntryList entries={dayEntries} generation={generation} today={today} highlightId={highlightId} {...handlers} />
 
       {showUpcoming && (
         <section aria-labelledby="upcoming-title" className="mt-2 flex flex-col gap-2 border-l-4 border-plan-solid pl-3">

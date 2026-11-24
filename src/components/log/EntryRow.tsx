@@ -1,9 +1,9 @@
 "use client";
 
 import Link from "next/link";
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import type { LogEntry, Status } from "@/lib/db/types";
-import { formatChangedAt, formatShortDate, logHref, relativeDayLabel, toDateTimeString } from "@/lib/date";
+import { entryHref, formatChangedAt, formatShortDate, relativeDayLabel, toDateTimeString } from "@/lib/date";
 import { CalendarIcon, DatePickerButton } from "@/components/DatePickerButton";
 import { useAutosave, type SaveState } from "@/lib/useAutosave";
 import { SaveError, SaveIndicator } from "./SaveIndicator";
@@ -24,6 +24,8 @@ type Props = {
   showDate?: boolean;
   /** 오늘 날짜(KST). "3일 후" 같은 표시와 날짜 링크에 쓴다. */
   today?: string;
+  /** 검색 결과 등에서 이 줄을 찾아온 경우: 화면 가운데로 스크롤하고 테두리로 강조한다. */
+  highlighted?: boolean;
 };
 
 /** 여러 저장(내용·상태·날짜) 중 가장 급한 쪽을 줄의 저장 상태로 보여 준다. */
@@ -43,7 +45,13 @@ export function EntryRow({
   onMove,
   showDate = false,
   today,
+  highlighted = false,
 }: Props) {
+  const rowRef = useRef<HTMLLIElement>(null);
+  useEffect(() => {
+    if (highlighted) rowRef.current?.scrollIntoView({ block: "center" });
+  }, [highlighted]);
+
   // 화면에 보이는 값은 내가 방금 입력한 값이 기준. 저장 응답으로 덮어쓰지 않는다.
   const [draft, setDraft] = useState(entry.content);
   const [savedContent, setSavedContent] = useState(entry.content);
@@ -114,16 +122,22 @@ export function EntryRow({
   }
 
   return (
-    <li className="px-3 py-2 odd:bg-surface even:bg-surface-2">
+    <li
+      ref={rowRef}
+      id={`e-${entry.id}`}
+      className={`px-3 py-2 odd:bg-surface even:bg-surface-2 ${
+        highlighted ? "relative z-10 outline-2 -outline-offset-2 outline-warn-solid" : ""
+      }`}
+    >
       <div className="flex items-baseline gap-3">
         {showDate ? (
           <span className="flex w-28 shrink-0 items-baseline gap-1.5" title={timeTitle}>
             <Link
-              href={logHref(entry.entry_date, today)}
+              href={entryHref(entry, today)}
               title="이 날짜 일지 열기"
               className="num text-label font-semibold text-plan-t hover:underline"
             >
-              {formatShortDate(entry.entry_date)}
+              {formatShortDate(entry.entry_date, today)}
             </Link>
             <span className="text-meta text-text-3">{relativeDayLabel(entry.entry_date, today)}</span>
           </span>

@@ -90,10 +90,19 @@ export function logHref(dateStr: string, todayStr: string = today()): string {
   return dateStr === todayStr ? "/" : `/?date=${dateStr}`;
 }
 
-/** "YYYY-MM-DD" → "11/25 (수)" 짧은 날짜 라벨. 목록·버튼처럼 좁은 자리에 쓴다. */
-export function formatShortDate(dateStr: string): string {
+/**
+ * "YYYY-MM-DD" → "11/25 (수)" 짧은 날짜 라벨. 목록·버튼처럼 좁은 자리에 쓴다.
+ * 올해가 아닌 날짜는 헷갈리지 않게 연도를 붙인다: "2025/12/25 (목)".
+ */
+export function formatShortDate(dateStr: string, todayStr: string = today()): string {
   const [y, m, d] = dateStr.split("-").map(Number);
   const date = new Date(Date.UTC(y, m - 1, d, 12));
   const weekday = new Intl.DateTimeFormat("ko-KR", { timeZone: KST, weekday: "short" }).format(date);
-  return `${m}/${d} (${weekday})`;
+  const sameYear = todayStr.startsWith(`${y}-`);
+  return `${sameYear ? "" : `${y}/`}${m}/${d} (${weekday})`;
+}
+
+/** 일지에서 특정 항목 위치로 바로 가는 주소. 검색 결과·다가오는 일정에서 그 줄을 찾아가게 한다. */
+export function entryHref(entry: { id: string; entry_date: string }, todayStr: string = today()): string {
+  return `${logHref(entry.entry_date, todayStr)}#e-${entry.id}`;
 }

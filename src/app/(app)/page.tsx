@@ -5,7 +5,6 @@ import { parseDateParam, today } from "@/lib/date";
 import type { Category, LogEntry } from "@/lib/db/types";
 import { DateNav } from "@/components/log/DateNav";
 import { LogBoard } from "@/components/log/LogBoard";
-import { logout } from "./login/actions";
 
 /**
  * 일지 페이지. 주소의 ?date=YYYY-MM-DD 로 날짜를 정하고, 없거나 잘못된 값이면 오늘(KST).
@@ -36,14 +35,7 @@ export default async function LogPage({ searchParams }: PageProps<"/">) {
 
   return (
     <main className="mx-auto flex w-full max-w-3xl flex-col gap-5 px-6 py-8">
-      <div className="flex items-start justify-between gap-4">
-        <DateNav date={date} followsToday={explicitDate === null} />
-        <form action={logout} className="shrink-0 pt-1.5">
-          <button type="submit" className="text-label text-text-3 hover:text-text">
-            로그아웃
-          </button>
-        </form>
-      </div>
+      <DateNav date={date} followsToday={explicitDate === null} />
 
       {loadError ? (
         <p role="alert" className="rounded-md border border-need-bd bg-need-bg px-3 py-2 text-need-t">

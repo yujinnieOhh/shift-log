@@ -77,3 +77,25 @@ export async function deleteEntry(supabase: SupabaseClient, id: string): Promise
   const { error } = await supabase.from("log_entries").delete().eq("id", id);
   if (error) throw error;
 }
+
+/** 검색 결과로 한 번에 가져오는 최대 건수 */
+export const SEARCH_LIMIT = 200;
+
+/**
+ * 전체 날짜 텍스트 검색. 내용에 검색어가 들어 있는 항목을 최근 날짜부터 돌려준다.
+ * 한글은 "단어 단위" 검색이 잘 안 맞아서, 글자가 그대로 들어 있는지 보는 부분 일치(ILIKE)로 찾는다.
+ * (DB 의 pg_trgm 색인이 이 부분 일치를 빠르게 해 준다.)
+ */
+export async function searchEntries(supabase: SupabaseClient, query: string): Promise<LogEntry[]> {
+  // %, _ 는 LIKE 에서 "아무 글자"를 뜻하는 특수 문자라, 사용자가 친 그대로 찾도록 앞에 \ 를 붙여 무력화한다.
+  const literal = query.replace(/[\\%_]/g, (ch) => `\\${ch}`);
+  const { data, error } = await supabase
+    .from("log_entries")
+    .select("*")
+    .ilike("content", `%${literal}%`)
+    .order("entry_date", { ascending: false })
+    .order("created_at", { ascending: false })
+    .limit(SEARCH_LIMIT);
+  if (error) throw error;
+  return data as LogEntry[];
+}

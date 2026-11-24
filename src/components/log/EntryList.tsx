@@ -17,6 +17,8 @@ type Props = EntryHandlers & {
   today?: string;
   /** 비어 있을 때 보여 줄 문구 */
   emptyText?: string;
+  /** 강조할 줄의 항목 id (주소의 #e-<id> 로 찾아온 경우) */
+  highlightId?: string | null;
 };
 
 /** 일지 항목 목록. 비어 있으면 안내 문구. */
@@ -26,6 +28,7 @@ export function EntryList({
   showDate,
   today,
   emptyText = "아직 작성된 항목이 없습니다.",
+  highlightId,
   ...handlers
 }: Props) {
   if (entries.length === 0) {
@@ -38,7 +41,14 @@ export function EntryList({
   return (
     <ul className="overflow-hidden rounded-md border border-border">
       {entries.map((e) => (
-        <EntryRow key={`${e.id}:${generation}`} entry={e} showDate={showDate} today={today} {...handlers} />
+        <EntryRow
+          key={`${e.id}:${generation}`}
+          entry={e}
+          showDate={showDate}
+          today={today}
+          highlighted={highlightId === e.id}
+          {...handlers}
+        />
       ))}
     </ul>
   );

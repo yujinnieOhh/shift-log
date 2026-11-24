@@ -238,10 +238,10 @@ function ComposerForm({
         >
           <CalendarIcon size={14} />
           {target === date ? (
-            <span>{formatShortDate(date)} 일지에 저장</span>
+            <span>{formatShortDate(date, today)} 일지에 저장</span>
           ) : (
             <span>
-              {formatShortDate(target)} · {relativeDayLabel(target, today)} 일지에 저장
+              {formatShortDate(target, today)} · {relativeDayLabel(target, today)} 일지에 저장
             </span>
           )}
         </DatePickerButton>
@@ -249,14 +249,14 @@ function ComposerForm({
           <span className="text-text-3">미래 일정은 날짜를 바꿔 등록하세요</span>
         ) : (
           <button type="button" onClick={() => setTarget(date)} className="underline hover:text-text">
-            {formatShortDate(date)}로 되돌리기
+            {formatShortDate(date, today)}로 되돌리기
           </button>
         )}
       </div>
 
       {savedElsewhere && (
         <p role="status" className="text-label text-plan-t">
-          {formatShortDate(savedElsewhere)} 일지에 저장했습니다.{" "}
+          {formatShortDate(savedElsewhere, today)} 일지에 저장했습니다.{" "}
           <Link href={logHref(savedElsewhere, today)} className="font-semibold underline">
             그 날짜 일지 열기
           </Link>
