@@ -5,11 +5,11 @@ import { useEffect, useRef, useState } from "react";
 import type { LogEntry, Status } from "@/lib/db/types";
 import { entryHref, formatChangedAt, formatShortDate, relativeDayLabel, toDateTimeString } from "@/lib/date";
 import { useAutosave, type SaveState } from "@/lib/useAutosave";
-import { FilmIcon } from "@/components/movie/MoviePicker";
+import { MovieTags } from "./MovieTags";
 import { RowMenu, type MenuItem } from "./RowMenu";
 import { SaveError, SaveIndicator } from "./SaveIndicator";
 import { StatusChip } from "./StatusChip";
-import { StatusPicker } from "./StatusPicker";
+import { StatusDropdown } from "./StatusDropdown";
 
 /** 줄에서 일어나는 저장·요청을 부모(화면)에게 넘기는 함수 묶음. 넘기지 않은 기능은 그 줄에서 보이지 않는다. */
 export type EntryHandlers = {
@@ -53,7 +53,7 @@ const worst = (...states: SaveState[]) =>
   states.reduce((a, b) => (PRIORITY.indexOf(a) <= PRIORITY.indexOf(b) ? a : b), "idle" as SaveState);
 
 /**
- * 일지 한 줄: 작성 시각(또는 날짜) · 카테고리 · 영화 칩 · 내용 · 저장 상태 · 상태 · 중요 · 더보기.
+ * 일지 한 줄: 작성 시각(또는 날짜) · 카테고리 · 영화 태그 · 내용 · 저장 상태 · 상태(하나만 표시, 눌러서 변경) · 중요 · 더보기.
  * 내용은 클릭하면 그 자리에서 고칠 수 있고 입력이 멈추면 자동 저장된다. 상태·중요·영화 태그는 바꾸는 즉시 저장된다.
  * 일지 화면, 다가오는 일정, 영화 모아보기가 모두 이 한 컴포넌트를 써서 수정·저장 동작이 어디서나 같다.
  */
@@ -83,8 +83,8 @@ export function EntryRow({
   const [draft, setDraft] = useState(entry.content);
   const [savedContent, setSavedContent] = useState(entry.content);
   const [status, setStatus] = useState<Status | null>(entry.status);
-  // 상태(필요·예정·완료)는 필요한 항목에만 쓴다. 상태가 있는 항목이거나 "상태 넣기"를 고른 줄에서만 버튼을 보여 준다.
-  const [showStatus, setShowStatus] = useState(entry.status !== null);
+  // 상태(필요·예정·완료)는 필요한 항목에만 쓴다. 상태가 없는 줄에서는 "상태 넣기"를 골랐을 때만 선택 칩을 꺼낸다.
+  const [addingStatus, setAddingStatus] = useState(false);
   const [movieIds, setMovieIds] = useState<string[]>(entry.movie_ids);
   const [important, setImportant] = useState(entry.is_important);
 
@@ -129,6 +129,7 @@ export function EntryRow({
   }
 
   function handleStatus(next: Status | null) {
+    setAddingStatus(false);
     setStatus(next);
     statusSave.change(next ?? "");
   }
@@ -169,7 +170,9 @@ export function EntryRow({
 
   const menu: MenuItem[] = [];
   if (onRequestMovie) menu.push({ label: "영화 태그", onSelect: () => onRequestMovie(movieIds, pickMovies) });
-  if (onSaveStatus && !showStatus) menu.push({ label: "상태 넣기 (필요·예정·완료)", onSelect: () => setShowStatus(true) });
+  if (onSaveStatus && status === null) {
+    menu.push({ label: "상태 넣기 (필요·예정·완료)", onSelect: () => setAddingStatus(true) });
+  }
   if (onRequestDate) {
     menu.push({ label: "다른 날짜에도 쓰기", onSelect: () => onRequestDate(current(), "copy") });
     menu.push({ label: "다른 날짜로 옮기기", onSelect: () => onRequestDate(current(), "move") });
@@ -221,17 +224,7 @@ export function EntryRow({
           </span>
         )}
 
-        {shownMovies.map((id) => (
-          <Link
-            key={id}
-            href={`/movies/${id}`}
-            title={`${movieNames?.[id]} 기록 모아보기`}
-            className="inline-flex shrink-0 items-center gap-1 self-center rounded-sm bg-ink px-1.5 py-0.5 text-label font-semibold text-on-ink hover:bg-ink-hover"
-          >
-            <FilmIcon size={12} />
-            {movieNames?.[id]}
-          </Link>
-        ))}
+        <MovieTags movies={shownMovies.map((id) => ({ id, name: movieNames?.[id] ?? "" }))} />
 
         {onSaveContent ? (
           <textarea
@@ -272,7 +265,16 @@ export function EntryRow({
         )}
 
         {onSaveStatus
-          ? showStatus && <StatusPicker value={status} onChange={handleStatus} />
+          ? (status !== null || addingStatus) && (
+              <StatusDropdown
+                // "상태 넣기"로 막 꺼낸 경우에는 선택지를 펼친 채로 시작한다
+                key={addingStatus ? "adding" : "set"}
+                value={status}
+                onChange={handleStatus}
+                defaultOpen={addingStatus}
+                label={`${entry.category} 항목 상태`}
+              />
+            )
           : status && <StatusChip status={status} />}
 
         {onSaveImportant && (
