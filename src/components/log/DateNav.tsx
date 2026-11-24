@@ -52,7 +52,7 @@ export function DateNav({ date, followsToday, basePath = "/" }: Props) {
         </svg>
       </Link>
 
-      <h1 className="px-1 text-title font-bold">{formatDateLabel(date)}</h1>
+      <h1 className="px-1 font-point text-title">{formatDateLabel(date)}</h1>
 
       <Link href={dateHref(basePath, addDays(date, 1), todayStr)} aria-label="다음 날" title="다음 날" className={iconButton}>
         <svg width="16" height="16" viewBox="0 0 16 16" fill="none" aria-hidden="true">

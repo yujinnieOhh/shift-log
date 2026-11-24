@@ -63,7 +63,7 @@ export function MovieBoard({ movie, initialEntries, initialMovies, today }: Prop
       </div>
 
       <header className="flex flex-wrap items-center gap-2">
-        <h1 className="text-title font-bold">{movie.name}</h1>
+        <h1 className="font-point text-title">{movie.name}</h1>
         <span
           className={`rounded-pill px-2 py-0.5 text-label font-semibold ${
             active ? "bg-ink text-on-ink" : "border border-border-strong text-text-2"

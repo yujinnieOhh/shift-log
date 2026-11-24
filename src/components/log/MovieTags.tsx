@@ -59,7 +59,7 @@ export function MovieTags({ movies }: { movies: { id: string; name: string }[] }
 
       {open && (
         // pt-1: 버튼과 목록 사이에 틈이 없어야 마우스를 옮기는 동안 닫히지 않는다
-        <div className="absolute top-full left-0 z-20 pt-1">
+        <div className="absolute top-full right-0 z-20 pt-1">
           <ul
             aria-label="태그된 영화"
             className="flex w-max max-w-64 flex-col rounded-md border border-border-strong bg-surface py-1 shadow-md"

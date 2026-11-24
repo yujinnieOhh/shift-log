@@ -284,7 +284,7 @@ export function useEntryBoard({ initialEntries, initialMovies, today, reload }: 
         className="w-[min(26rem,calc(100vw-2rem))]"
       >
         <form onSubmit={confirmDate} className="flex flex-col gap-3">
-          <h2 id="date-action-title" className="text-title font-bold">
+          <h2 id="date-action-title" className="font-point text-title">
             {dating?.mode === "copy" ? "다른 날짜에도 쓰기" : "다른 날짜로 옮기기"}
           </h2>
           {dating && (

@@ -152,10 +152,10 @@ export function LogBoard({ date, today, initialEntries, initialUpcoming, categor
 
       {important.length > 0 && (
         <section aria-labelledby="important-title" className="flex flex-col gap-1.5">
-          <h2 id="important-title" className="flex items-baseline gap-2 font-bold text-warn-t">
+          <h2 id="important-title" className="flex items-baseline gap-2 font-point text-base text-warn-t">
             <span aria-hidden="true">★</span> 중요
             <span className="num text-label font-semibold text-text-3">{important.length}건</span>
-            <span className="text-label font-normal text-text-3">별표를 끌 때까지 매일 일지에 나옵니다</span>
+            <span className="font-sans text-label font-normal text-text-3">별표를 끌 때까지 매일 일지에 나옵니다</span>
           </h2>
           <div className="rounded-md border-l-4 border-warn-solid">
             <EntryList
@@ -172,7 +172,7 @@ export function LogBoard({ date, today, initialEntries, initialUpcoming, categor
 
       {groups.map((group) => (
         <section key={group.name} aria-label={`${group.name} 항목`} className="flex flex-col gap-1.5">
-          <h2 className="flex items-baseline gap-2 font-bold">
+          <h2 className="flex items-baseline gap-2 font-point text-base">
             {group.name}
             <span className="num text-label font-semibold text-text-3">{group.entries.length}건</span>
           </h2>
@@ -190,10 +190,10 @@ export function LogBoard({ date, today, initialEntries, initialUpcoming, categor
 
       {showUpcoming && (
         <section aria-labelledby="upcoming-title" className="mt-2 flex flex-col gap-2 border-l-4 border-plan-solid pl-3">
-          <h2 id="upcoming-title" className="flex items-baseline gap-2 text-title font-bold">
+          <h2 id="upcoming-title" className="flex items-baseline gap-2 font-point text-title">
             다가오는 일정
             <span className="num text-label font-semibold text-text-3">{upcoming.length}건</span>
-            <span className="text-label font-normal text-text-3">이 날 등록한 일정 · 다음 날 일정</span>
+            <span className="font-sans text-label font-normal text-text-3">이 날 등록한 일정 · 다음 날 일정</span>
           </h2>
           <EntryList
             entries={upcoming}

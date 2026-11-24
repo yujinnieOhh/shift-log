@@ -1,7 +1,7 @@
 import Link from "next/link";
 import type { LogEntry } from "@/lib/db/types";
 import { entryHref, formatShortDate, relativeDayLabel } from "@/lib/date";
-import { StatusChip } from "@/components/log/StatusChip";
+import { StatusWord } from "@/components/log/StatusText";
 
 /** 내용에서 검색어와 일치하는 부분을 <mark> 로 감싼다 (대소문자 무시). */
 function Highlighted({ text, query }: { text: string; query: string }) {
@@ -28,9 +28,9 @@ function Highlighted({ text, query }: { text: string; query: string }) {
  */
 export function SearchResults({ entries, query, today }: { entries: LogEntry[]; query: string; today: string }) {
   return (
-    <ul className="overflow-hidden rounded-md border border-border">
+    <ul className="divide-y divide-border overflow-hidden rounded-md border border-border">
       {entries.map((e) => (
-        <li key={e.id} className="odd:bg-surface even:bg-surface-2">
+        <li key={e.id} className="bg-surface">
           <Link
             href={entryHref(e, today)}
             className="flex items-baseline gap-3 px-3 py-2 hover:bg-plan-bg focus-visible:bg-plan-bg"
@@ -42,12 +42,17 @@ export function SearchResults({ entries, query, today }: { entries: LogEntry[]; 
             <span className="shrink-0 rounded-sm border border-border-strong px-1.5 text-label font-semibold text-text-2">
               {e.category}
             </span>
-            <span
-              className={`min-w-0 flex-1 whitespace-pre-wrap ${e.status === "done" ? "text-text-3 line-through" : ""}`}
-            >
-              <Highlighted text={e.content} query={query} />
+            <span className="min-w-0 flex-1 whitespace-pre-wrap">
+              <span className={e.status === "done" ? "text-text-3 line-through" : ""}>
+                <Highlighted text={e.content} query={query} />
+              </span>
+              {e.status && (
+                <>
+                  {" "}
+                  <StatusWord status={e.status} />
+                </>
+              )}
             </span>
-            {e.status && <StatusChip status={e.status} />}
           </Link>
         </li>
       ))}

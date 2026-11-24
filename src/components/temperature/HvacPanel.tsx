@@ -319,7 +319,7 @@ export function HvacPanel({ date, today, initialDayEvents, initialBefore, latest
       {isToday && (
         <section aria-labelledby="hvac-title" className="flex flex-col gap-2">
           <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
-            <h2 id="hvac-title" className="text-title font-bold">
+            <h2 id="hvac-title" className="font-point text-title">
               냉난방
             </h2>
             <p className="text-label text-text-3">관 이름에 마우스를 올리면 그 관의 현재 온도가 보입니다</p>
@@ -449,7 +449,7 @@ export function HvacPanel({ date, today, initialDayEvents, initialBefore, latest
       {/* ── 관별 가동 기록 (온도 표 아래) ── */}
       <section aria-labelledby="hvac-log-title" className="flex flex-col gap-2">
         <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
-          <h2 id="hvac-log-title" className="text-title font-bold">
+          <h2 id="hvac-log-title" className="font-point text-title">
             냉난방 관별 가동 기록 <span className="num text-label font-semibold text-text-3">{formatShortDate(date, today)}</span>
           </h2>
           <span className="text-label text-text-3">구간을 누르면 시각을 고치거나 지울 수 있습니다</span>
@@ -501,7 +501,7 @@ export function HvacPanel({ date, today, initialDayEvents, initialBefore, latest
         className="w-[min(24rem,calc(100vw-2rem))]"
       >
         <form onSubmit={submitForm} className="flex flex-col gap-3">
-          <h2 id="hvac-form-title" className="text-title font-bold">
+          <h2 id="hvac-form-title" className="font-point text-title">
             {form?.kind === "add"
               ? `가동 구간 추가 (${formatShortDate(date, today)})`
               : `${form?.screen}관 가동 구간 고치기`}

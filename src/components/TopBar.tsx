@@ -9,7 +9,7 @@ export function TopBar() {
   return (
     <header className="border-b border-border bg-surface">
       <div className="mx-auto flex w-full max-w-3xl items-center gap-4 px-6 py-2.5">
-        <Link href="/" className="shrink-0 text-body font-bold hover:underline">
+        <Link href="/" className="shrink-0 font-point text-[1.0625rem] hover:underline">
           교대일지
         </Link>
 

@@ -22,7 +22,7 @@ type Props = EntryHandlers & {
   highlightId?: string | null;
 };
 
-/** 일지 항목 목록. 비어 있으면 안내 문구. */
+/** 일지 항목 목록. 줄마다 1. 2. 번호가 붙고, 줄 사이는 경계선으로 나눈다(배경은 한 가지 밝은 색). 비어 있으면 안내 문구. */
 export function EntryList({
   entries,
   generation = 0,
@@ -43,11 +43,12 @@ export function EntryList({
     );
   }
   return (
-    <ul className="rounded-md border border-border [&>li:first-child]:rounded-t-md [&>li:last-child]:rounded-b-md">
-      {entries.map((e) => (
+    <ul className="divide-y divide-border rounded-md border border-border [&>li:first-child]:rounded-t-md [&>li:last-child]:rounded-b-md">
+      {entries.map((e, i) => (
         <EntryRow
           key={`${e.id}:${generation}`}
           entry={e}
+          number={i + 1}
           showDate={showDate}
           showCategory={showCategory}
           viewDate={viewDate}

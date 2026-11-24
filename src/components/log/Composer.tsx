@@ -7,6 +7,7 @@ import { formatShortDate, logHref, parseDateParam, relativeDayLabel } from "@/li
 import { CalendarIcon, DatePickerButton } from "@/components/DatePickerButton";
 import { FilmIcon } from "@/components/movie/MoviePicker";
 import { StatusPicker } from "./StatusPicker";
+import { StatusField } from "./StatusText";
 
 type Props = {
   /** 지금 보고 있는 일지의 날짜. 새 항목의 기본 저장 날짜이고, 쓰다 만 내용도 이 날짜별로 보관한다. */
@@ -116,6 +117,7 @@ function ComposerForm({
   // 영화 태그(선택 사항, 여러 편 가능). 보관해 둔 id 중 그 사이 지워진 영화는 뺀다.
   const [movieIds, setMovieIds] = useState<string[]>(() => initial.movieIds.filter((id) => movieNames[id]));
   // 상태(선택 사항). 필요한 항목에만 넣는다. 아무것도 안 고르면 상태 없이 저장된다.
+  // 고르면 입력 칸 글 끝에 "필요"처럼 색 낱말로 붙어 보인다(저장은 내용과 따로).
   const [status, setStatus] = useState<Status | null>(initial.status);
   const [saving, setSaving] = useState(false);
   const [message, setMessage] = useState<string | null>(null);
@@ -235,9 +237,10 @@ function ComposerForm({
       </div>
 
       <div className="flex items-end gap-2">
-        <textarea
+        <StatusField
           ref={contentRef}
           value={content}
+          status={status}
           rows={2}
           onChange={(e) => setContent(e.target.value)}
           onKeyDown={(e) => {
@@ -248,11 +251,17 @@ function ComposerForm({
             }
           }}
           placeholder={
-            category ? `${category} — 내용을 입력하고 Enter (줄바꿈은 Shift+Enter)` : "카테고리를 고르고 내용을 입력하세요"
+            // 상태만 먼저 고른 빈 칸에서는 안내 문구가 상태 낱말과 겹치지 않게 숨긴다
+            status && !content
+              ? ""
+              : category
+                ? `${category} — 내용을 입력하고 Enter (줄바꿈은 Shift+Enter)`
+                : "카테고리를 고르고 내용을 입력하세요"
           }
           aria-label="내용"
           autoComplete="off"
-          className="max-h-48 min-h-[3.75rem] min-w-0 flex-1 resize-none field-sizing-content rounded-md border border-border-strong bg-surface px-3 py-2 text-body placeholder:text-text-3"
+          className="min-w-0 flex-1 rounded-md bg-surface"
+          boxClassName="min-h-[3.75rem] rounded-md border border-border-strong px-3 py-2 text-body placeholder:text-text-3"
         />
         <button
           type="submit"
@@ -314,7 +323,14 @@ function ComposerForm({
 
         <span className="inline-flex items-center gap-1.5">
           <span className="text-text-3">상태(선택)</span>
-          <StatusPicker value={status} onChange={setStatus} />
+          <StatusPicker
+            value={status}
+            onChange={(next) => {
+              setStatus(next);
+              // 고른 다음 바로 이어서 쓰거나 Enter 로 저장할 수 있게 입력 칸으로 돌아간다
+              contentRef.current?.focus();
+            }}
+          />
         </span>
 
         {target === date ? (

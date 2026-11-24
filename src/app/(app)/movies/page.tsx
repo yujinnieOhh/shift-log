@@ -53,7 +53,7 @@ export default async function MoviesPage() {
   return (
     <main className="mx-auto flex w-full max-w-3xl flex-col gap-4 px-6 py-8">
       <RefreshOnShow />
-      <h1 className="text-title font-bold">영화</h1>
+      <h1 className="font-point text-title">영화</h1>
       <p className="-mt-2 text-text-2">
         일지 항목에 영화 태그를 달면 여기에 영화별로 모입니다. 영화를 누르면 그 영화의 기록을 날짜순으로 봅니다.
       </p>

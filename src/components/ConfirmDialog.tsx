@@ -39,7 +39,7 @@ export function ConfirmDialog({ open, title, children, confirmLabel, busy, error
       }}
       className="m-auto w-[min(26rem,calc(100vw-2rem))] rounded-md border border-border bg-surface p-5 text-text shadow-md backdrop:bg-ink/40"
     >
-      <h2 id="confirm-title" className="text-title font-bold">
+      <h2 id="confirm-title" className="font-point text-title">
         {title}
       </h2>
       <div className="mt-2 text-text-2">{children}</div>

@@ -32,7 +32,7 @@ export default async function SearchPage({ searchParams }: PageProps<"/search">)
       {query && !loadError && (
         <LogOnMount event="search" meta={JSON.stringify({ query_length: query.length, results: results.length })} />
       )}
-      <h1 className="text-title font-bold">
+      <h1 className="font-point text-title">
         {query ? (
           <>
             ‘{query}’ 검색 결과{" "}
