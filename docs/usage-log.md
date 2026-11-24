@@ -10,6 +10,7 @@
 | `schedule_create` | 미래 날짜로 예정 일정 등록 | 며칠 뒤인지 |
 | `search` | 검색 결과 화면을 봄 | 검색어 길이, 결과 건수 |
 | `movie_tag` | 영화 태그를 달거나 바꿈 | 태그 수, 작성 때인지 수정 때인지 |
+| `category_change` | 항목 카테고리 바꾸기 | 없음 (어느 카테고리로 바꿨는지는 남기지 않는다) |
 | `important_on` / `important_off` | 중요 표시 켜기 / 끄기 | 없음 |
 | `entry_copy` / `entry_move` | 다른 날짜에도 쓰기 / 옮기기 | 며칠 차이인지 |
 | `temp_fill` | 온도 줄을 직전 값으로 채움 | 시간대, 채운 칸 수 |

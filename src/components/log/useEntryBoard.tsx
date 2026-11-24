@@ -41,6 +41,8 @@ type Options = {
   today: string;
   /** 이 화면이 보여 주는 항목들을 서버에서 다시 읽는 방법 (화면마다 조건이 다르다: 날짜별 / 영화별) */
   reload: (supabase: SupabaseClient) => Promise<LogEntry[]>;
+  /** 카테고리 이름 목록(버튼 순서). 넘기면 줄의 더보기 메뉴에 "카테고리 변경"이 생긴다(지금은 일지 화면만). */
+  categories?: string[];
 };
 
 /**
@@ -54,7 +56,7 @@ type Options = {
  * - dialogs: 영화 선택 창 · 날짜 선택 창 · 삭제 확인 창 (화면에 한 번 그려 넣는다)
  * - notice: "11/25 일지에도 썼습니다" 같은 안내 (화면에 한 번 그려 넣는다)
  */
-export function useEntryBoard({ initialEntries, initialMovies, today, reload }: Options) {
+export function useEntryBoard({ initialEntries, initialMovies, today, reload, categories }: Options) {
   const supabase = useMemo(() => createClient(), []);
 
   const [all, setAll] = useState<LogEntry[]>(initialEntries);
@@ -131,6 +133,13 @@ export function useEntryBoard({ initialEntries, initialMovies, today, reload }: 
     // 상태 칸만 보낸다. 바뀐 시각(status_changed_at)은 DB 트리거가 찍어서 돌려준다.
     const saved = await tracked("entry_status", () => updateEntry(supabase, id, { status }));
     patch(id, { status: saved.status, status_changed_at: saved.status_changed_at, updated_at: saved.updated_at });
+  }
+
+  async function saveCategory(id: string, category: string) {
+    const saved = await tracked("entry_category", () => updateEntry(supabase, id, { category }));
+    // 일지 화면에서는 이 값이 바뀌는 순간 줄이 새 카테고리 묶음으로 옮겨 간다.
+    patch(id, { category: saved.category, updated_at: saved.updated_at });
+    logEvent(supabase, "category_change");
   }
 
   async function saveMovies(id: string, movieIds: string[]) {
@@ -240,6 +249,7 @@ export function useEntryBoard({ initialEntries, initialMovies, today, reload }: 
   const handlers: EntryHandlers = {
     onSaveContent: saveContent,
     onSaveStatus: saveStatus,
+    ...(categories ? { onSaveCategory: saveCategory, categories } : {}),
     onSaveMovies: saveMovies,
     onSaveImportant: saveImportant,
     onRequestMovie: requestMovie,

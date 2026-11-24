@@ -9,6 +9,7 @@ export type UsageEvent =
   | "schedule_create" // 미래 날짜로 예정 일정 등록
   | "search" // 검색
   | "movie_tag" // 영화 태그 달기·바꾸기
+  | "category_change" // 항목 카테고리 바꾸기
   | "important_on" // 중요 표시 켜기
   | "important_off" // 중요 표시 끄기
   | "entry_copy" // 다른 날짜에도 쓰기

@@ -60,6 +60,7 @@ export function LogBoard({ date, today, initialEntries, initialUpcoming, categor
     initialEntries: [...new Map([...initialEntries, ...initialUpcoming].map((e) => [e.id, e])).values()],
     initialMovies,
     today,
+    categories: categories.map((c) => c.name),
     reload: async (client) => {
       const [day, later] = await Promise.all([listEntriesByDate(client, date), listUpcoming(client, date)]);
       // 중요 항목이 미래 날짜에 달려 있으면 두 목록에 다 들어올 수 있어 id 로 한 번만 남긴다

@@ -16,6 +16,10 @@ export type EntryHandlers = {
   onSaveContent?: (id: string, content: string) => Promise<void>;
   /** 상태 저장(null = 상태 없음). 실패하면 throw. */
   onSaveStatus?: (id: string, status: Status | null) => Promise<void>;
+  /** 카테고리 저장. 실패하면 throw. categories 와 함께 넘기면 더보기 메뉴에 "카테고리 변경"이 생긴다. */
+  onSaveCategory?: (id: string, category: string) => Promise<void>;
+  /** 고를 수 있는 카테고리 이름 (버튼 순서) */
+  categories?: string[];
   /** 영화 태그 저장(빈 배열 = 태그 없음). 실패하면 throw. */
   onSaveMovies?: (id: string, movieIds: string[]) => Promise<void>;
   /** 중요 표시 켜기/끄기. 실패하면 throw. */
@@ -69,6 +73,8 @@ export function EntryRow({
   number,
   onSaveContent,
   onSaveStatus,
+  onSaveCategory,
+  categories,
   onSaveMovies,
   onSaveImportant,
   onRequestMovie,
@@ -91,6 +97,7 @@ export function EntryRow({
   const [draft, setDraft] = useState(entry.content);
   const [savedContent, setSavedContent] = useState(entry.content);
   const [status, setStatus] = useState<Status | null>(entry.status);
+  const [category, setCategory] = useState(entry.category);
   const [movieIds, setMovieIds] = useState<string[]>(entry.movie_ids);
   const [important, setImportant] = useState(entry.is_important);
 
@@ -103,6 +110,9 @@ export function EntryRow({
   const statusSave = useAutosave(async (value) => {
     await onSaveStatus?.(entry.id, (value || null) as Status | null);
   }, 0);
+  const categorySave = useAutosave(async (value) => {
+    await onSaveCategory?.(entry.id, value);
+  }, 0);
   const movieSave = useAutosave(async (value) => {
     await onSaveMovies?.(entry.id, value ? value.split(",") : []);
   }, 0);
@@ -111,7 +121,7 @@ export function EntryRow({
   }, 0);
 
   const done = status === "done";
-  const saveState = worst(content.state, statusSave.state, movieSave.state, importantSave.state);
+  const saveState = worst(content.state, statusSave.state, categorySave.state, movieSave.state, importantSave.state);
 
   function handleChange(value: string) {
     setDraft(value);
@@ -135,6 +145,15 @@ export function EntryRow({
     statusSave.change(next ?? "");
   }
 
+  async function handleCategory(next: string) {
+    if (next === category) return;
+    // 카테고리가 바뀌면 줄이 다른 묶음으로 옮겨 가며 새로 그려진다.
+    // 고치던 내용이 아직 안 보내졌으면 먼저 저장해서, 옮겨 간 줄에 옛 내용이 보이지 않게 한다.
+    if (content.state === "pending") await content.flush();
+    setCategory(next);
+    categorySave.change(next);
+  }
+
   function pickMovies(next: string[]) {
     setMovieIds(next);
     movieSave.change(next.join(","));
@@ -151,6 +170,7 @@ export function EntryRow({
     ...entry,
     content: draft.trim() || savedContent,
     status,
+    category,
     movie_ids: movieIds,
     is_important: important,
   });
@@ -158,6 +178,7 @@ export function EntryRow({
   function retry() {
     void content.flush();
     void statusSave.flush();
+    void categorySave.flush();
     void movieSave.flush();
     void importantSave.flush();
   }
@@ -173,6 +194,15 @@ export function EntryRow({
     }));
     if (status) options.push({ label: "상태 없음", tone: "text-text-2", checked: false, onSelect: () => handleStatus(null) });
     menu.push({ label: "상태 변경", onSelect: () => {}, submenu: options });
+  }
+  if (onSaveCategory && categories && categories.length > 0) {
+    // 카테고리 변경 › 운영 · 매점 · 영사 … (직접 입력으로 만든 카테고리면 그것도 맨 끝에 체크된 채로 보인다)
+    const names = categories.includes(category) ? categories : [...categories, category];
+    menu.push({
+      label: "카테고리 변경",
+      onSelect: () => {},
+      submenu: names.map((name) => ({ label: name, checked: name === category, onSelect: () => void handleCategory(name) })),
+    });
   }
   if (onRequestMovie) menu.push({ label: "영화 태그", onSelect: () => onRequestMovie(movieIds, pickMovies) });
   if (onRequestDate) {
@@ -235,7 +265,7 @@ export function EntryRow({
 
         {showCategory && (
           <span className="shrink-0 rounded-sm border border-border-strong px-1.5 text-label font-semibold text-text-2">
-            {entry.category}
+            {category}
           </span>
         )}
 
@@ -245,7 +275,7 @@ export function EntryRow({
             status={status}
             dim={done}
             rows={1}
-            aria-label={`${entry.category} 항목 내용 수정`}
+            aria-label={`${category} 항목 내용 수정`}
             onChange={(e) => handleChange(e.target.value)}
             onBlur={handleBlur}
             onKeyDown={(e) => {
@@ -273,7 +303,7 @@ export function EntryRow({
             type="button"
             onClick={toggleImportant}
             aria-pressed={important}
-            aria-label={`${entry.category} 항목 중요 표시`}
+            aria-label={`${category} 항목 중요 표시`}
             title={important ? "중요 해제 (내일부터 매일 일지에 나오지 않습니다)" : "중요로 표시 (해제할 때까지 매일 일지 맨 위에 나옵니다)"}
             className={`inline-flex h-6 w-6 shrink-0 items-center justify-center self-center rounded-sm ${
               important ? "text-warn-solid hover:bg-warn-bg" : "text-text-3 hover:bg-surface-2 hover:text-text"
@@ -290,7 +320,7 @@ export function EntryRow({
           </button>
         )}
 
-        {menu.length > 0 && <RowMenu label={`${entry.category} 항목 더보기`} items={menu} />}
+        {menu.length > 0 && <RowMenu label={`${category} 항목 더보기`} items={menu} />}
       </div>
       {saveState === "error" && <SaveError onRetry={retry} />}
     </li>
