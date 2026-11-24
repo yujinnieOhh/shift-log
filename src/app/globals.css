@@ -105,3 +105,27 @@
     outline-offset: 2px;
   }
 }
+
+/*
+ * 안에서 스크롤되는 상자의 세로 스크롤바를 항상 보이게 한다.
+ * (맥은 스크롤할 때만 스크롤바가 나타나는데, "더 볼 내용이 있다"는 표시가 항상 있어야 해서 고정해 둔다.)
+ */
+.scroll-always {
+  overflow-y: scroll;
+  scrollbar-gutter: stable;
+}
+.scroll-always::-webkit-scrollbar {
+  width: 12px;
+  height: 12px;
+}
+.scroll-always::-webkit-scrollbar-track {
+  background: var(--color-surface-2);
+}
+.scroll-always::-webkit-scrollbar-thumb {
+  background: var(--color-border-strong);
+  border: 3px solid var(--color-surface-2);
+  border-radius: 999px;
+}
+.scroll-always::-webkit-scrollbar-thumb:hover {
+  background: var(--color-text-3);
+}
