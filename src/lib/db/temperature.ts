@@ -200,3 +200,43 @@ export async function setHourSkipped(
     : await supabase.from("temperature_skips").delete().eq("record_date", date).eq("hour", hour);
   if (error) throw error;
 }
+
+/**
+ * 그 날짜가 시작되기 직전의 관별 마지막 기록.
+ * "그 날 0시에 이미 켜져 있었는지"를 알아야 전날부터 이어진 가동 구간을 그릴 수 있다.
+ */
+export async function listAirconBefore(supabase: SupabaseClient, date: string): Promise<AirconEvent[]> {
+  const { from } = kstDayRange(date);
+  const { data, error } = await supabase
+    .from("aircon_events")
+    .select("*")
+    .lt("happened_at", from)
+    .order("happened_at", { ascending: false })
+    .order("created_at", { ascending: false })
+    .limit(300);
+  if (error) throw error;
+  const seen = new Set<number>();
+  const last: AirconEvent[] = [];
+  for (const ev of data as AirconEvent[]) {
+    if (seen.has(ev.screen_no)) continue;
+    seen.add(ev.screen_no);
+    last.push(ev);
+  }
+  return last;
+}
+
+/** 여러 관의 켜고 끈 기록을 한 번에 저장 (한 요청이라 전부 저장되거나 전부 안 된다) */
+export async function addAirconEvents(
+  supabase: SupabaseClient,
+  events: { id: string; screen_no: number; is_on: boolean; happened_at: string }[],
+): Promise<AirconEvent[]> {
+  const { data, error } = await supabase.from("aircon_events").upsert(events, { onConflict: "id" }).select();
+  if (error) throw error;
+  return data as AirconEvent[];
+}
+
+/** 기록 여러 건 지우기 (가동 구간 하나 = 켠 기록 + 끈 기록) */
+export async function deleteAirconEvents(supabase: SupabaseClient, ids: string[]): Promise<void> {
+  const { error } = await supabase.from("aircon_events").delete().in("id", ids);
+  if (error) throw error;
+}

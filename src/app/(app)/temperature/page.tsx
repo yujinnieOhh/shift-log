@@ -1,8 +1,8 @@
 import { createClient } from "@/lib/supabase/server";
 import {
+  listAirconBefore,
   listAirconEvents,
   listBaseline,
-  listLatestAircon,
   listSkippedHours,
   listTemperatures,
   type AirconEvent,
@@ -10,13 +10,13 @@ import {
 } from "@/lib/db/temperature";
 import { parseDateParam, today } from "@/lib/date";
 import { DateNav } from "@/components/log/DateNav";
-import { AirconPanel } from "@/components/temperature/AirconPanel";
+import { HvacPanel } from "@/components/temperature/HvacPanel";
 import { TemperatureGrid } from "@/components/temperature/TemperatureGrid";
 import { errorMessage } from "@/lib/errors";
 
 /**
  * 온도기록 페이지. 주소의 ?date=YYYY-MM-DD 로 날짜를 정하고, 없으면 오늘(KST).
- * 위: 에어컨 켜짐/꺼짐 현황과 기록 · 아래: 상영관 1~7관의 매시(08~23시) 온도 표.
+ * 위: 냉난방 현황(켜진 관·꺼진 관)과 관별 가동 기록 · 아래: 상영관 1~7관의 매시(08~23시) 온도 표.
  */
 export default async function TemperaturePage({ searchParams }: PageProps<"/temperature">) {
   const params = await searchParams;
@@ -28,16 +28,16 @@ export default async function TemperaturePage({ searchParams }: PageProps<"/temp
   let records: TemperatureRecord[] = [];
   let baseline: Record<number, number> = {};
   let dayEvents: AirconEvent[] = [];
-  let latest: AirconEvent[] = [];
+  let before: AirconEvent[] = [];
   // "기록 안 함" 표는 나중에 추가된 테이블이라, 아직 없으면(null) 그 기능만 끄고 나머지는 그대로 보여 준다.
   let skipped: number[] | null = null;
   let loadError: string | null = null;
   try {
-    [records, baseline, dayEvents, latest, skipped] = await Promise.all([
+    [records, baseline, dayEvents, before, skipped] = await Promise.all([
       listTemperatures(supabase, date),
       listBaseline(supabase, date),
       listAirconEvents(supabase, date),
-      listLatestAircon(supabase),
+      listAirconBefore(supabase, date),
       listSkippedHours(supabase, date).catch(() => null),
     ]);
   } catch (e) {
@@ -55,7 +55,7 @@ export default async function TemperaturePage({ searchParams }: PageProps<"/temp
       ) : (
         <>
           {/* key=date: 날짜가 바뀌면 화면 상태를 새로 만든다 */}
-          <AirconPanel key={`a-${date}`} date={date} today={todayStr} initialDayEvents={dayEvents} initialLatest={latest} />
+          <HvacPanel key={`h-${date}`} date={date} today={todayStr} initialDayEvents={dayEvents} initialBefore={before} />
           <TemperatureGrid
             key={`t-${date}`}
             date={date}
