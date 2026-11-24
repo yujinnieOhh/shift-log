@@ -111,7 +111,7 @@ export function MovieBoard({ movie, initialEntries, initialMovies, today }: Prop
         entries={entries}
         generation={generation}
         showDate
-        hideMovieId={movie.id}
+        currentMovieId={movie.id}
         today={today}
         emptyText="이 영화 태그가 달린 항목이 아직 없습니다. 일지에서 항목을 쓸 때 ‘영화 태그’를 달면 여기에 모입니다."
         {...handlers}

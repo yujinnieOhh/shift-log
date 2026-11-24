@@ -16,7 +16,10 @@ export const metadata: Metadata = {
 export default function RootLayout({ children }: LayoutProps<"/">) {
   return (
     <html lang="ko" className={`${geistMono.variable} h-full`}>
-      <body className="flex min-h-full flex-col">{children}</body>
+      {/* data-clarity-mask: Clarity 가 화면의 글자를 가려서 녹화하게 한다 (components/Clarity.tsx 참고) */}
+      <body data-clarity-mask="true" className="flex min-h-full flex-col">
+        {children}
+      </body>
     </html>
   );
 }

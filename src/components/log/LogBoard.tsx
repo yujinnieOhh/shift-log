@@ -11,7 +11,8 @@ import {
   type Movie,
   type Status,
 } from "@/lib/db/types";
-import { addDays, toDateString } from "@/lib/date";
+import { addDays, diffDays, toDateString } from "@/lib/date";
+import { logEvent } from "@/lib/db/usage";
 import { Composer } from "./Composer";
 import { EntryList } from "./EntryList";
 import { useEntryBoard } from "./useEntryBoard";
@@ -55,7 +56,7 @@ const readHashId = () => (window.location.hash.startsWith("#e-") ? window.locati
 export function LogBoard({ date, today, initialEntries, initialUpcoming, categories, initialMovies }: Props) {
   const highlightId = useSyncExternalStore(subscribeHash, readHashId, () => null);
 
-  const { supabase, all, setAll, generation, handlers, movieNames, requestMovie, dialogs, notice } = useEntryBoard({
+  const { supabase, all, setAll, generation, handlers, movieNames, requestMovie, dialogs, notice, tracked } = useEntryBoard({
     initialEntries: [...new Map([...initialEntries, ...initialUpcoming].map((e) => [e.id, e])).values()],
     initialMovies,
     today,
@@ -102,16 +103,30 @@ export function LogBoard({ date, today, initialEntries, initialUpcoming, categor
     movieIds: string[];
     status: Status | null;
   }) {
-    const saved = await createEntry(supabase, {
-      id: input.id,
-      category: input.category,
-      content: input.content,
-      entry_date: input.entryDate,
-      movie_ids: input.movieIds,
-      status: input.status,
-    });
+    const saved = await tracked("entry_create", () =>
+      createEntry(supabase, {
+        id: input.id,
+        category: input.category,
+        content: input.content,
+        entry_date: input.entryDate,
+        movie_ids: input.movieIds,
+        status: input.status,
+      }),
+    );
     // 재시도로 같은 id 가 두 번 돌아와도 목록에는 한 줄만 남긴다.
     setAll((prev) => [...prev.filter((e) => e.id !== saved.id), saved]);
+
+    // 사용 로그: 글 내용·카테고리 이름·영화 이름은 남기지 않고 숫자와 예/아니오만 남긴다.
+    const daysAhead = diffDays(today, input.entryDate);
+    logEvent(supabase, "entry_create", {
+      length: input.content.length,
+      custom_category: !categories.some((c) => c.name === input.category),
+      has_status: input.status !== null,
+      movie_count: input.movieIds.length,
+      days_ahead: daysAhead,
+    });
+    if (daysAhead > 0) logEvent(supabase, "schedule_create", { days_ahead: daysAhead });
+    if (input.movieIds.length > 0) logEvent(supabase, "movie_tag", { count: input.movieIds.length, at: "create" });
   }
 
   const empty = important.length === 0 && groups.length === 0;

@@ -41,8 +41,12 @@ type Props = EntryHandlers & {
   viewDate?: string;
   /** 오늘 날짜(KST). "3일 후" 같은 표시와 날짜 링크에 쓴다. */
   today?: string;
-  /** 이 영화의 칩은 숨긴다 (영화 모아보기 화면에서는 모든 줄이 그 영화라 필요 없다). */
-  hideMovieId?: string;
+  /**
+   * 지금 보고 있는 영화 (영화 모아보기 화면에서만 넘긴다).
+   * 그 영화 하나만 달린 줄은 태그를 숨긴다(모든 줄이 그 영화라 반복이 된다).
+   * 다른 영화도 함께 달린 줄은 지금 영화까지 포함해 "관련영화 n개"로 센다.
+   */
+  currentMovieId?: string;
   /** 검색 결과 등에서 이 줄을 찾아온 경우: 화면 가운데로 스크롤하고 테두리로 강조한다. */
   highlighted?: boolean;
 };
@@ -71,7 +75,7 @@ export function EntryRow({
   showCategory = true,
   viewDate,
   today,
-  hideMovieId,
+  currentMovieId,
   highlighted = false,
 }: Props) {
   const rowRef = useRef<HTMLLIElement>(null);
@@ -189,7 +193,9 @@ export function EntryRow({
     });
   }
 
-  const shownMovies = movieIds.filter((id) => id !== hideMovieId && movieNames?.[id]);
+  const knownMovies = movieIds.filter((id) => movieNames?.[id]);
+  const onlyCurrent = knownMovies.length === 1 && knownMovies[0] === currentMovieId;
+  const shownMovies = onlyCurrent ? [] : knownMovies;
 
   return (
     <li

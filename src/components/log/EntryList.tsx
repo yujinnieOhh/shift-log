@@ -16,8 +16,8 @@ type Props = EntryHandlers & {
   today?: string;
   /** 비어 있을 때 보여 줄 문구 */
   emptyText?: string;
-  /** 이 영화의 칩은 숨긴다 (영화 모아보기 화면용) */
-  hideMovieId?: string;
+  /** 지금 보고 있는 영화 (영화 모아보기 화면용. EntryRow 의 설명 참고) */
+  currentMovieId?: string;
   /** 강조할 줄의 항목 id (주소의 #e-<id> 로 찾아온 경우) */
   highlightId?: string | null;
 };
@@ -31,7 +31,7 @@ export function EntryList({
   viewDate,
   today,
   emptyText = "아직 작성된 항목이 없습니다.",
-  hideMovieId,
+  currentMovieId,
   highlightId,
   ...handlers
 }: Props) {
@@ -52,7 +52,7 @@ export function EntryList({
           showCategory={showCategory}
           viewDate={viewDate}
           today={today}
-          hideMovieId={hideMovieId}
+          currentMovieId={currentMovieId}
           highlighted={highlightId === e.id}
           {...handlers}
         />

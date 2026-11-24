@@ -6,8 +6,10 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import { createClient } from "@/lib/supabase/client";
 import { createEntry, deleteEntry, updateEntry } from "@/lib/db/entries";
 import { createMovie } from "@/lib/db/movies";
+import { logEvent } from "@/lib/db/usage";
+import { errorMessage } from "@/lib/errors";
 import type { LogEntry, Movie, Status } from "@/lib/db/types";
-import { addDays, entryHref, formatShortDate } from "@/lib/date";
+import { addDays, diffDays, entryHref, formatShortDate } from "@/lib/date";
 import { ConfirmDialog } from "@/components/ConfirmDialog";
 import { Modal } from "@/components/Modal";
 import { MoviePicker } from "@/components/movie/MoviePicker";
@@ -102,25 +104,39 @@ export function useEntryBoard({ initialEntries, initialMovies, today, reload }: 
     };
   }, [supabase]);
 
+  /**
+   * 저장을 실행하고, 실패하면 사용 로그에 "어디서 어떤 오류가 났는지"를 남긴 뒤 그대로 다시 던진다.
+   * (화면의 실패 표시·재시도는 원래대로 동작한다. 여기서는 기록만 덧붙인다.)
+   */
+  async function tracked<T>(where: string, run: () => Promise<T>): Promise<T> {
+    try {
+      return await run();
+    } catch (e) {
+      logEvent(supabase, "error", { where, message: errorMessage(e).slice(0, 200) });
+      throw e;
+    }
+  }
+
   /** 한 항목의 일부 칸만 바꾼다. 응답에서 "내가 바꾼 칸"만 반영해, 여러 저장의 응답 순서가 뒤바뀌어도 서로를 되돌리지 않는다. */
   function patch(id: string, fields: Partial<LogEntry>) {
     setAll((prev) => prev.map((e) => (e.id === id ? { ...e, ...fields } : e)));
   }
 
   async function saveContent(id: string, content: string) {
-    const saved = await updateEntry(supabase, id, { content });
+    const saved = await tracked("entry_content", () => updateEntry(supabase, id, { content }));
     patch(id, { content: saved.content, updated_at: saved.updated_at });
   }
 
   async function saveStatus(id: string, status: Status | null) {
     // 상태 칸만 보낸다. 바뀐 시각(status_changed_at)은 DB 트리거가 찍어서 돌려준다.
-    const saved = await updateEntry(supabase, id, { status });
+    const saved = await tracked("entry_status", () => updateEntry(supabase, id, { status }));
     patch(id, { status: saved.status, status_changed_at: saved.status_changed_at, updated_at: saved.updated_at });
   }
 
   async function saveMovies(id: string, movieIds: string[]) {
-    const saved = await updateEntry(supabase, id, { movie_ids: movieIds });
+    const saved = await tracked("entry_movies", () => updateEntry(supabase, id, { movie_ids: movieIds }));
     patch(id, { movie_ids: saved.movie_ids, updated_at: saved.updated_at });
+    if (movieIds.length > 0) logEvent(supabase, "movie_tag", { count: movieIds.length, at: "edit" });
   }
 
   /**
@@ -129,13 +145,16 @@ export function useEntryBoard({ initialEntries, initialMovies, today, reload }: 
    * 끄면: "어제까지 떠 있었다"고 적어 둔다(important_until). 지난 날짜 일지에는 남고, 오늘부터는 나오지 않는다.
    */
   async function saveImportant(id: string, important: boolean) {
-    const saved = await updateEntry(
-      supabase,
-      id,
-      important
-        ? { is_important: true, important_until: null }
-        : { is_important: false, important_until: addDays(today, -1) },
+    const saved = await tracked("entry_important", () =>
+      updateEntry(
+        supabase,
+        id,
+        important
+          ? { is_important: true, important_until: null }
+          : { is_important: false, important_until: addDays(today, -1) },
+      ),
     );
+    logEvent(supabase, important ? "important_on" : "important_off");
     patch(id, { is_important: saved.is_important, important_until: saved.important_until, updated_at: saved.updated_at });
   }
 
@@ -176,20 +195,24 @@ export function useEntryBoard({ initialEntries, initialMovies, today, reload }: 
     try {
       if (mode === "move") {
         // 날짜 칸만 바꾼다. 항목을 복사하지 않으므로 옮긴 뒤에도 같은 한 줄이다.
-        const saved = await updateEntry(supabase, entry.id, { entry_date: dateValue });
+        const saved = await tracked("entry_move", () => updateEntry(supabase, entry.id, { entry_date: dateValue }));
         patch(entry.id, { entry_date: saved.entry_date, updated_at: saved.updated_at });
         setCopied(null);
+        logEvent(supabase, "entry_move", { days: diffDays(entry.entry_date, dateValue) });
       } else {
         // 같은 내용의 새 항목을 그 날짜에 하나 더 만든다. 이후 두 항목은 서로 따로다.
-        const saved = await createEntry(supabase, {
-          entry_date: dateValue,
-          category: entry.category,
-          content: entry.content,
-          status: entry.status,
-          movie_ids: entry.movie_ids,
-        });
+        const saved = await tracked("entry_copy", () =>
+          createEntry(supabase, {
+            entry_date: dateValue,
+            category: entry.category,
+            content: entry.content,
+            status: entry.status,
+            movie_ids: entry.movie_ids,
+          }),
+        );
         setAll((prev) => [...prev, saved]);
         setCopied(saved);
+        logEvent(supabase, "entry_copy", { days: diffDays(entry.entry_date, dateValue) });
       }
       setDating(null);
     } catch {
@@ -204,7 +227,7 @@ export function useEntryBoard({ initialEntries, initialMovies, today, reload }: 
     setDeleteBusy(true);
     setDeleteError(null);
     try {
-      await deleteEntry(supabase, deleting.id);
+      await tracked("entry_delete", () => deleteEntry(supabase, deleting.id));
       setAll((prev) => prev.filter((e) => e.id !== deleting.id));
       setDeleting(null);
     } catch {
@@ -337,5 +360,5 @@ export function useEntryBoard({ initialEntries, initialMovies, today, reload }: 
     </>
   );
 
-  return { supabase, all, setAll, generation, handlers, movieNames, requestMovie, dialogs, notice };
+  return { supabase, all, setAll, generation, handlers, movieNames, requestMovie, dialogs, notice, tracked };
 }

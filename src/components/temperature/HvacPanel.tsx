@@ -10,6 +10,7 @@ import {
   type AirconEvent,
 } from "@/lib/db/temperature";
 import { buildIntervals, byHappened, formatMinutes, lastEvent, type Interval } from "@/lib/hvac";
+import { logEvent } from "@/lib/db/usage";
 import { formatChangedAt, formatShortDate, kstDateTime, kstDayRange, nowTime, toDateString, toTimeString } from "@/lib/date";
 import { Modal } from "@/components/Modal";
 
@@ -152,6 +153,8 @@ export function HvacPanel({ date, today, initialDayEvents, initialBefore }: Prop
       ]);
       upsertEvents(saved);
       setPickerOpen(false);
+      // backdated: 지금 시각이 아니라 "조금 전 시각"으로 고쳐서 넣었는지
+      logEvent(supabase, "hvac_change", { on: toOn.length, off: toOff.length, backdated: pickTime !== pickDefault });
     } catch {
       setPickError("저장하지 못했습니다. 인터넷 연결을 확인하고 다시 눌러 주세요.");
     } finally {

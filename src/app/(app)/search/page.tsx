@@ -3,6 +3,7 @@ import { SEARCH_LIMIT, searchEntries } from "@/lib/db/entries";
 import { today } from "@/lib/date";
 import type { LogEntry } from "@/lib/db/types";
 import { SearchResults } from "@/components/search/SearchResults";
+import { LogOnMount } from "@/components/UsageLoggers";
 import { errorMessage } from "@/lib/errors";
 
 /**
@@ -27,6 +28,10 @@ export default async function SearchPage({ searchParams }: PageProps<"/search">)
 
   return (
     <main className="mx-auto flex w-full max-w-3xl flex-col gap-4 px-6 py-8">
+      {/* 검색어 자체는 남기지 않고, 길이와 결과 건수만 남긴다 */}
+      {query && !loadError && (
+        <LogOnMount event="search" meta={JSON.stringify({ query_length: query.length, results: results.length })} />
+      )}
       <h1 className="text-title font-bold">
         {query ? (
           <>

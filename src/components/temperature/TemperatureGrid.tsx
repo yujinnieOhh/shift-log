@@ -14,6 +14,7 @@ import {
   type TemperatureRecord,
 } from "@/lib/db/temperature";
 import { nowHour, toTimeString } from "@/lib/date";
+import { logEvent } from "@/lib/db/usage";
 import type { SaveState } from "@/lib/useAutosave";
 import { TempCell } from "./TempCell";
 
@@ -128,6 +129,7 @@ export function TemperatureGrid({ date, isToday, initialRecords, baseline, initi
       );
       saved.forEach(put);
       setRowVersion((prev) => ({ ...prev, [hour]: (prev[hour] ?? 0) + 1 }));
+      logEvent(supabase, "temp_fill", { hour, cells: saved.length });
     } catch {
       setFillError(`${hour}시 줄을 채우지 못했습니다. 인터넷 연결을 확인하고 다시 눌러 주세요.`);
     } finally {
