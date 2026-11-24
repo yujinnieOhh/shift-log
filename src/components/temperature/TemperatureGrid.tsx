@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useMemo, useState, useSyncExternalStore } from "react";
+import { useCallback, useEffect, useMemo, useState, useSyncExternalStore } from "react";
 import { createClient } from "@/lib/supabase/client";
 import {
   HOURS,
@@ -11,6 +11,7 @@ import {
   saveTemperatures,
   setHourSkipped,
   toTenths,
+  type LatestTemp,
   type TemperatureRecord,
 } from "@/lib/db/temperature";
 import { nowHour, toTimeString } from "@/lib/date";
@@ -24,8 +25,10 @@ type Props = {
   /** 오늘 일지인지 (지금 시간대 줄을 강조할지) */
   isToday: boolean;
   initialRecords: TemperatureRecord[];
-  /** 이 날짜보다 앞선 기록의 관별 마지막 값 (0.1도 단위). 하루의 첫 줄을 채울 때 쓴다. */
-  baseline: Record<number, number>;
+  /** 이 날짜보다 앞선 기록의 관별 마지막 값. 하루의 첫 줄을 채울 때 쓴다. */
+  baseline: Record<number, LatestTemp>;
+  /** 관별 "가장 마지막 온도 기록"이 바뀔 때마다 알려 준다 (냉난방 현황에서 현재 온도로 보여 준다). */
+  onLatestChange?: (latest: Record<number, LatestTemp>) => void;
   /** 이 날짜에 "기록 안 함"으로 표시한 시간대. null 이면 그 기능을 쓸 수 없는 상태(테이블 없음)라 버튼을 숨긴다. */
   initialSkipped: number[] | null;
 };
@@ -43,7 +46,7 @@ function subscribeMinute(onChange: () => void) {
  * 온도 기록 표. 행 = 시간대(08~23시), 열 = 1~7관.
  * 화면의 표 모양이 곧 데이터 모양이다: (날짜 · 시각 · 관) 한 칸이 DB 의 한 행.
  */
-export function TemperatureGrid({ date, isToday, initialRecords, baseline, initialSkipped }: Props) {
+export function TemperatureGrid({ date, isToday, initialRecords, baseline, initialSkipped, onLatestChange }: Props) {
   const supabase = useMemo(() => createClient(), []);
   const [cells, setCells] = useState<Record<string, Cell>>(() =>
     Object.fromEntries(
@@ -111,7 +114,7 @@ export function TemperatureGrid({ date, isToday, initialRecords, baseline, initi
       const c = cells[cellKey(h, screen)];
       if (c) return c.tenths;
     }
-    return baseline[screen] ?? null;
+    return baseline[screen]?.tenths ?? null;
   }
 
   /** 줄의 빈 칸을 직전 값으로 한 번에 채워 저장한다. 매시 크게 안 변하므로, 채운 뒤 달라진 관만 ▲▼ 로 고치면 된다. */
@@ -157,6 +160,18 @@ export function TemperatureGrid({ date, isToday, initialRecords, baseline, initi
       setSkipBusy(null);
     }
   }
+
+  // 관별 가장 마지막 기록: 이 날짜의 가장 늦은 시간대 값, 없으면 이전 날짜의 마지막 값
+  useEffect(() => {
+    if (!onLatestChange) return;
+    const latest: Record<number, LatestTemp> = {};
+    for (const s of SCREENS) {
+      const hour = [...HOURS].reverse().find((h) => cells[cellKey(h, s)]);
+      if (hour !== undefined) latest[s] = { tenths: cells[cellKey(hour, s)].tenths, date, hour };
+      else if (baseline[s]) latest[s] = baseline[s];
+    }
+    onLatestChange(latest);
+  }, [cells, baseline, date, onLatestChange]);
 
   // 다음에 기록할 줄: 건너뛰지 않은 시간대 중, 빈 칸이 있고 직전 값도 있는 첫 줄
   const nextFillHour =

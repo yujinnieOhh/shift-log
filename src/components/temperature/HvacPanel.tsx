@@ -7,7 +7,9 @@ import {
   addAirconEvents,
   deleteAirconEvents,
   updateAirconEvent,
+  formatTenths,
   type AirconEvent,
+  type LatestTemp,
 } from "@/lib/db/temperature";
 import { buildIntervals, byHappened, formatMinutes, lastEvent, type Interval } from "@/lib/hvac";
 import { logEvent } from "@/lib/db/usage";
@@ -22,10 +24,52 @@ type Props = {
   initialDayEvents: AirconEvent[];
   /** 이 날짜가 시작되기 직전의 관별 마지막 기록 (0시에 이미 켜져 있었는지 알기 위해) */
   initialBefore: AirconEvent[];
+  /** 관별 가장 마지막 온도 기록. 현황에서 관 이름에 마우스를 올리면 보여 준다. */
+  latestTemps: Record<number, LatestTemp>;
+  /** 현황과 관별 가동 기록 사이에 넣을 내용 (상영관 온도 표) */
+  children?: React.ReactNode;
 };
 
 const TIME = /^\d{2}:\d{2}$/;
 const list = (screens: number[]) => (screens.length === 0 ? "없음" : `${screens.join(" · ")}관`);
+
+/**
+ * 현황의 관 이름 칩. 마우스를 올리거나 키보드로 포커스를 주면 그 관의 가장 마지막 온도 기록을 보여 준다.
+ * 냉난방을 켤지 끌지 정할 때 온도 표까지 내려가지 않고 지금 온도를 바로 확인하려는 용도다.
+ */
+function ScreenChip({ screen, on, latest, today }: { screen: number; on: boolean; latest?: LatestTemp; today: string }) {
+  const tipId = `screen-temp-${screen}`;
+  const when = latest
+    ? `${latest.date === today ? "" : `${formatShortDate(latest.date, today)} `}${String(latest.hour).padStart(2, "0")}시 기록`
+    : null;
+  return (
+    <span className="group relative inline-flex">
+      <span
+        tabIndex={0}
+        aria-describedby={tipId}
+        className={`num inline-flex h-6 cursor-default items-center rounded-sm border px-1.5 font-semibold ${
+          on ? "border-done-bd bg-done-bg text-done-t" : "border-border-strong bg-surface text-text-2"
+        }`}
+      >
+        {screen}관
+      </span>
+      <span
+        id={tipId}
+        role="tooltip"
+        className="pointer-events-none absolute top-full left-1/2 z-20 mt-1 hidden w-max -translate-x-1/2 rounded-md bg-ink px-2 py-1 text-label text-on-ink shadow-md group-focus-within:block group-hover:block"
+      >
+        {latest ? (
+          <>
+            현재 <span className="num font-bold">{formatTenths(latest.tenths)}℃</span>
+            <span className="ml-1 opacity-80">({when})</span>
+          </>
+        ) : (
+          "온도 기록 없음"
+        )}
+      </span>
+    </span>
+  );
+}
 
 /**
  * 냉난방 현황과 기록.
@@ -37,7 +81,7 @@ const list = (screens: number[]) => (screens.length === 0 ? "없음" : `${screen
  *
  * 기록마다 시각이 두 개다. 작동 시각(실제로 켜고 끈 때, 고칠 수 있음)과 입력 시각(적은 때, 자동).
  */
-export function HvacPanel({ date, today, initialDayEvents, initialBefore }: Props) {
+export function HvacPanel({ date, today, initialDayEvents, initialBefore, latestTemps, children }: Props) {
   const supabase = useMemo(() => createClient(), []);
   const isToday = date === today;
 
@@ -258,136 +302,156 @@ export function HvacPanel({ date, today, initialDayEvents, initialBefore }: Prop
 
   const editing = form?.kind === "edit" ? form.interval : null;
 
+  const chips = (screens: number[], on: boolean) =>
+    screens.length === 0 ? (
+      <span className="text-text-3">없음</span>
+    ) : (
+      <span className="flex flex-wrap gap-1">
+        {screens.map((s) => (
+          <ScreenChip key={s} screen={s} on={on} latest={latestTemps[s]} today={today} />
+        ))}
+      </span>
+    );
+
   return (
-    <section aria-labelledby="hvac-title" className="flex flex-col gap-3">
-      <h2 id="hvac-title" className="text-title font-bold">
-        냉난방
-      </h2>
-
-      {/* ── 현황 + 바꾸기 (오늘만) ── */}
+    <>
+      {/* ── 냉난방 현황 + 바꾸기 (오늘만) ── */}
       {isToday && (
-        <div className="flex flex-wrap items-center gap-x-4 gap-y-2 rounded-md border border-border bg-surface px-3 py-2.5 shadow-sm">
-          <p className="flex items-baseline gap-2">
-            <span className="rounded-sm bg-done-solid px-1.5 py-0.5 text-label font-bold text-white">ON</span>
-            <span className={`num font-semibold ${onScreens.length ? "text-done-t" : "text-text-3"}`}>{list(onScreens)}</span>
-          </p>
-          <p className="flex items-baseline gap-2">
-            <span className="rounded-sm border border-border-strong px-1.5 py-0.5 text-label font-bold text-text-2">OFF</span>
-            <span className={`num font-semibold ${offScreens.length ? "text-text-2" : "text-text-3"}`}>{list(offScreens)}</span>
-          </p>
-
-          <div ref={pickerRef} className="relative ml-auto">
-            <button
-              ref={pickerButtonRef}
-              type="button"
-              onClick={() => (pickerOpen ? setPickerOpen(false) : openPicker())}
-              aria-expanded={pickerOpen}
-              aria-controls="hvac-picker"
-              className="inline-flex h-8 items-center gap-1.5 rounded-md bg-ink px-3 font-semibold text-on-ink hover:bg-ink-hover"
-            >
-              가동 관 변경
-              <span aria-hidden="true" className="text-[10px]">
-                {pickerOpen ? "▲" : "▼"}
-              </span>
-            </button>
-
-            {pickerOpen && (
-              <form
-                id="hvac-picker"
-                onSubmit={applyPicker}
-                className="absolute top-full right-0 z-20 mt-1 flex w-80 flex-col gap-3 rounded-md border border-border-strong bg-surface p-3 shadow-md"
-              >
-                <fieldset className="flex flex-col gap-1.5">
-                  <legend className="mb-1.5 text-label font-semibold text-text-2">
-                    켜 둘 관에 체크하세요 (체크를 빼면 꺼집니다)
-                  </legend>
-                  <div className="grid grid-cols-4 gap-1.5">
-                    {SCREENS.map((s) => {
-                      const checked = draft.has(s);
-                      return (
-                        <label
-                          key={s}
-                          className={`flex h-9 cursor-pointer items-center gap-1.5 rounded-md border px-2 font-semibold ${
-                            checked ? "border-done-bd bg-done-bg text-done-t" : "border-border-strong bg-surface text-text-2"
-                          }`}
-                        >
-                          <input
-                            type="checkbox"
-                            checked={checked}
-                            onChange={() =>
-                              setDraft((prev) => {
-                                const next = new Set(prev);
-                                if (next.has(s)) next.delete(s);
-                                else next.add(s);
-                                return next;
-                              })
-                            }
-                            className="h-4 w-4 accent-done-solid"
-                          />
-                          {s}관
-                        </label>
-                      );
-                    })}
-                  </div>
-                </fieldset>
-
-                <p aria-live="polite" className="rounded-sm bg-surface-2 px-2 py-1.5 text-label">
-                  {toOn.length + toOff.length === 0 ? (
-                    <span className="text-text-3">바뀌는 관이 없습니다.</span>
-                  ) : (
-                    <>
-                      {toOn.length > 0 && <span className="font-semibold text-done-t">켜기 {list(toOn)}</span>}
-                      {toOn.length > 0 && toOff.length > 0 && <span className="text-text-3"> / </span>}
-                      {toOff.length > 0 && <span className="font-semibold text-text">끄기 {list(toOff)}</span>}
-                    </>
-                  )}
-                </p>
-
-                <label className="flex items-center gap-2">
-                  <span className="text-label font-semibold text-text-2">실제로 바꾼 시각</span>
-                  <input
-                    type="time"
-                    value={pickTime}
-                    onChange={(e) => setPickTime(e.target.value)}
-                    required
-                    className="num h-8 rounded-md border border-border-strong bg-surface px-2"
-                  />
-                </label>
-                <p className="-mt-2 text-meta text-text-3">지금 시각이 들어가 있습니다. 조금 전에 바꿨다면 그 시각으로 고치세요.</p>
-
-                {pickError && (
-                  <p role="alert" className="text-label text-need-t">
-                    {pickError}
-                  </p>
-                )}
-
-                <div className="flex justify-end gap-2">
-                  <button
-                    type="button"
-                    onClick={() => setPickerOpen(false)}
-                    disabled={pickBusy}
-                    className="h-8 rounded-md border border-border-strong bg-surface px-3 font-medium hover:bg-surface-2 disabled:opacity-50"
-                  >
-                    취소
-                  </button>
-                  <button
-                    type="submit"
-                    disabled={pickBusy || toOn.length + toOff.length === 0}
-                    className="h-8 rounded-md bg-ink px-3 font-semibold text-on-ink hover:bg-ink-hover disabled:opacity-40"
-                  >
-                    {pickBusy ? "저장 중…" : "적용"}
-                  </button>
-                </div>
-              </form>
-            )}
+        <section aria-labelledby="hvac-title" className="flex flex-col gap-2">
+          <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
+            <h2 id="hvac-title" className="text-title font-bold">
+              냉난방
+            </h2>
+            <p className="text-label text-text-3">관 이름에 마우스를 올리면 그 관의 현재 온도가 보입니다</p>
           </div>
-        </div>
+          <div className="flex flex-wrap items-center gap-x-4 gap-y-2 rounded-md border border-border bg-surface px-3 py-2.5 shadow-sm">
+            <div className="flex items-center gap-2">
+              <span className="rounded-sm bg-done-solid px-1.5 py-0.5 text-label font-bold text-white">ON</span>
+              {chips(onScreens, true)}
+            </div>
+            <div className="flex items-center gap-2">
+              <span className="rounded-sm border border-border-strong px-1.5 py-0.5 text-label font-bold text-text-2">OFF</span>
+              {chips(offScreens, false)}
+            </div>
+
+            <div ref={pickerRef} className="relative ml-auto">
+              <button
+                ref={pickerButtonRef}
+                type="button"
+                onClick={() => (pickerOpen ? setPickerOpen(false) : openPicker())}
+                aria-expanded={pickerOpen}
+                aria-controls="hvac-picker"
+                className="inline-flex h-8 items-center gap-1.5 rounded-md bg-ink px-3 font-semibold text-on-ink hover:bg-ink-hover"
+              >
+                가동 관 변경
+                <span aria-hidden="true" className="text-[10px]">
+                  {pickerOpen ? "▲" : "▼"}
+                </span>
+              </button>
+
+              {pickerOpen && (
+                <form
+                  id="hvac-picker"
+                  onSubmit={applyPicker}
+                  className="absolute top-full right-0 z-20 mt-1 flex w-80 flex-col gap-3 rounded-md border border-border-strong bg-surface p-3 shadow-md"
+                >
+                  <fieldset className="flex flex-col gap-1.5">
+                    <legend className="mb-1.5 text-label font-semibold text-text-2">
+                      켜 둘 관에 체크하세요 (체크를 빼면 꺼집니다)
+                    </legend>
+                    <div className="grid grid-cols-4 gap-1.5">
+                      {SCREENS.map((s) => {
+                        const checked = draft.has(s);
+                        return (
+                          <label
+                            key={s}
+                            className={`flex h-9 cursor-pointer items-center gap-1.5 rounded-md border px-2 font-semibold ${
+                              checked ? "border-done-bd bg-done-bg text-done-t" : "border-border-strong bg-surface text-text-2"
+                            }`}
+                          >
+                            <input
+                              type="checkbox"
+                              checked={checked}
+                              onChange={() =>
+                                setDraft((prev) => {
+                                  const next = new Set(prev);
+                                  if (next.has(s)) next.delete(s);
+                                  else next.add(s);
+                                  return next;
+                                })
+                              }
+                              className="h-4 w-4 accent-done-solid"
+                            />
+                            {s}관
+                          </label>
+                        );
+                      })}
+                    </div>
+                  </fieldset>
+
+                  <p aria-live="polite" className="rounded-sm bg-surface-2 px-2 py-1.5 text-label">
+                    {toOn.length + toOff.length === 0 ? (
+                      <span className="text-text-3">바뀌는 관이 없습니다.</span>
+                    ) : (
+                      <>
+                        {toOn.length > 0 && <span className="font-semibold text-done-t">켜기 {list(toOn)}</span>}
+                        {toOn.length > 0 && toOff.length > 0 && <span className="text-text-3"> / </span>}
+                        {toOff.length > 0 && <span className="font-semibold text-text">끄기 {list(toOff)}</span>}
+                      </>
+                    )}
+                  </p>
+
+                  <label className="flex items-center gap-2">
+                    <span className="text-label font-semibold text-text-2">실제로 바꾼 시각</span>
+                    <input
+                      type="time"
+                      value={pickTime}
+                      onChange={(e) => setPickTime(e.target.value)}
+                      required
+                      className="num h-8 rounded-md border border-border-strong bg-surface px-2"
+                    />
+                  </label>
+                  <p className="-mt-2 text-meta text-text-3">지금 시각이 들어가 있습니다. 조금 전에 바꿨다면 그 시각으로 고치세요.</p>
+
+                  {pickError && (
+                    <p role="alert" className="text-label text-need-t">
+                      {pickError}
+                    </p>
+                  )}
+
+                  <div className="flex justify-end gap-2">
+                    <button
+                      type="button"
+                      onClick={() => setPickerOpen(false)}
+                      disabled={pickBusy}
+                      className="h-8 rounded-md border border-border-strong bg-surface px-3 font-medium hover:bg-surface-2 disabled:opacity-50"
+                    >
+                      취소
+                    </button>
+                    <button
+                      type="submit"
+                      disabled={pickBusy || toOn.length + toOff.length === 0}
+                      className="h-8 rounded-md bg-ink px-3 font-semibold text-on-ink hover:bg-ink-hover disabled:opacity-40"
+                    >
+                      {pickBusy ? "저장 중…" : "적용"}
+                    </button>
+                  </div>
+                </form>
+              )}
+            </div>
+          </div>
+        </section>
       )}
 
-      {/* ── 관별 가동 기록 ── */}
-      <div className="flex flex-col gap-1.5">
-        <div className="flex items-baseline gap-2">
-          <h3 className="font-bold">{formatShortDate(date, today)} 관별 가동 기록</h3>
+      {/* ── 가운데: 상영관 온도 표 ── */}
+      {children}
+
+      {/* ── 관별 가동 기록 (온도 표 아래) ── */}
+      <section aria-labelledby="hvac-log-title" className="flex flex-col gap-2">
+        <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
+          <h2 id="hvac-log-title" className="text-title font-bold">
+            냉난방 관별 가동 기록 <span className="num text-label font-semibold text-text-3">{formatShortDate(date, today)}</span>
+          </h2>
           <span className="text-label text-text-3">구간을 누르면 시각을 고치거나 지울 수 있습니다</span>
           <button
             type="button"
@@ -427,7 +491,7 @@ export function HvacPanel({ date, today, initialDayEvents, initialBefore }: Prop
             </li>
           ))}
         </ul>
-      </div>
+      </section>
 
       {/* ── 구간 고치기 / 추가 창 ── */}
       <Modal
@@ -543,6 +607,6 @@ export function HvacPanel({ date, today, initialDayEvents, initialBefore }: Prop
           </div>
         </form>
       </Modal>
-    </section>
+    </>
   );
 }

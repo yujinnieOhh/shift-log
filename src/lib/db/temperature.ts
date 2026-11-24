@@ -56,7 +56,10 @@ export async function listTemperatures(supabase: SupabaseClient, date: string): 
  * 그 날짜보다 앞선 기록 중 관별로 가장 마지막 값. 하루의 첫 시간대를 채울 때 "직전 값"으로 쓴다.
  * 최근 기록을 넉넉히(이틀 치) 읽어 와 관마다 처음 만나는 값을 고른다.
  */
-export async function listBaseline(supabase: SupabaseClient, date: string): Promise<Record<number, number>> {
+/** 어느 관의 가장 마지막 온도 기록: 값(0.1도 단위)과 그 기록의 날짜·시간대 */
+export type LatestTemp = { tenths: number; date: string; hour: number };
+
+export async function listBaseline(supabase: SupabaseClient, date: string): Promise<Record<number, LatestTemp>> {
   const { data, error } = await supabase
     .from("temperature_records")
     .select("screen_no, temp, record_date, hour")
@@ -65,9 +68,11 @@ export async function listBaseline(supabase: SupabaseClient, date: string): Prom
     .order("hour", { ascending: false })
     .limit(HOURS.length * SCREENS.length * 2);
   if (error) throw error;
-  const baseline: Record<number, number> = {};
-  for (const row of data as { screen_no: number; temp: number }[]) {
-    if (baseline[row.screen_no] === undefined) baseline[row.screen_no] = toTenths(row.temp);
+  const baseline: Record<number, LatestTemp> = {};
+  for (const row of data as { screen_no: number; temp: number; record_date: string; hour: number }[]) {
+    if (baseline[row.screen_no] === undefined) {
+      baseline[row.screen_no] = { tenths: toTenths(row.temp), date: row.record_date, hour: row.hour };
+    }
   }
   return baseline;
 }
