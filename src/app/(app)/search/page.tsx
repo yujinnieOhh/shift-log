@@ -3,6 +3,7 @@ import { SEARCH_LIMIT, searchEntries } from "@/lib/db/entries";
 import { today } from "@/lib/date";
 import type { LogEntry } from "@/lib/db/types";
 import { SearchResults } from "@/components/search/SearchResults";
+import { errorMessage } from "@/lib/errors";
 
 /**
  * 검색 결과 페이지. 주소의 ?q=검색어 로 전체 날짜의 항목을 찾는다.
@@ -20,7 +21,7 @@ export default async function SearchPage({ searchParams }: PageProps<"/search">)
       const supabase = await createClient();
       results = await searchEntries(supabase, query);
     } catch (e) {
-      loadError = e instanceof Error ? e.message : String(e);
+      loadError = errorMessage(e);
     }
   }
 

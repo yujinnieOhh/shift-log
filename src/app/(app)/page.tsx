@@ -6,6 +6,7 @@ import { parseDateParam, today } from "@/lib/date";
 import type { Category, LogEntry, Movie } from "@/lib/db/types";
 import { DateNav } from "@/components/log/DateNav";
 import { LogBoard } from "@/components/log/LogBoard";
+import { errorMessage } from "@/lib/errors";
 
 /**
  * 일지 페이지. 주소의 ?date=YYYY-MM-DD 로 날짜를 정하고, 없거나 잘못된 값이면 오늘(KST).
@@ -33,7 +34,7 @@ export default async function LogPage({ searchParams }: PageProps<"/">) {
       listMovies(supabase),
     ]);
   } catch (e) {
-    loadError = e instanceof Error ? e.message : String(e);
+    loadError = errorMessage(e);
   }
 
   return (

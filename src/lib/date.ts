@@ -106,3 +106,28 @@ export function formatShortDate(dateStr: string, todayStr: string = today()): st
 export function entryHref(entry: { id: string; entry_date: string }, todayStr: string = today()): string {
   return `${logHref(entry.entry_date, todayStr)}#e-${entry.id}`;
 }
+
+/** 날짜가 붙는 화면의 주소. 오늘은 날짜 없는 주소(항상 오늘을 따라감), 그 외는 "?date=YYYY-MM-DD". */
+export function dateHref(basePath: string, dateStr: string, todayStr: string = today()): string {
+  return dateStr === todayStr ? basePath : `${basePath}?date=${dateStr}`;
+}
+
+/** 지금 시각 "HH:mm" (KST) */
+export function nowTime(date: Date = new Date()): string {
+  return toTimeString(date.toISOString());
+}
+
+/** 지금이 몇 시인지 0~23 (KST) */
+export function nowHour(date: Date = new Date()): number {
+  return Number(nowTime(date).slice(0, 2));
+}
+
+/** KST 날짜 + "HH:mm" → DB 에 넣을 시각 문자열. 한국은 서머타임이 없어 항상 +09:00 이다. */
+export function kstDateTime(dateStr: string, time: string): string {
+  return `${dateStr}T${time}:00+09:00`;
+}
+
+/** 그 KST 날짜의 시작과 끝(다음 날 0시). 시각 칸으로 "이 날짜에 일어난 일"을 고를 때 쓴다. */
+export function kstDayRange(dateStr: string): { from: string; to: string } {
+  return { from: kstDateTime(dateStr, "00:00"), to: kstDateTime(addDays(dateStr, 1), "00:00") };
+}

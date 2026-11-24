@@ -5,6 +5,7 @@ import { formatShortDate, today } from "@/lib/date";
 import type { Movie } from "@/lib/db/types";
 import { AddMovieForm } from "@/components/movie/AddMovieForm";
 import { RefreshOnShow } from "@/components/RefreshOnShow";
+import { errorMessage } from "@/lib/errors";
 
 const NONE: MovieStats = { total: 0, need: 0, lastDate: null };
 
@@ -43,7 +44,7 @@ export default async function MoviesPage() {
   try {
     [movies, stats] = await Promise.all([listMovies(supabase), listMovieStats(supabase)]);
   } catch (e) {
-    loadError = e instanceof Error ? e.message : String(e);
+    loadError = errorMessage(e);
   }
 
   const active = movies.filter((m) => m.is_active);
