@@ -3,7 +3,7 @@
 import { usePathname, useSearchParams } from "next/navigation";
 
 /**
- * 상단 검색창. Enter 를 누르면 /search?q=검색어 로 이동한다(일반 GET 폼이라 자바스크립트 없이도 동작).
+ * 검색창 (일지 화면 맨 윗줄 오른쪽, 검색 결과 화면 위). Enter 를 누르면 /search?q=검색어 로 이동한다(일반 GET 폼이라 자바스크립트 없이도 동작).
  * 검색 결과 화면에 있을 때는 지금 검색어를 채워서 보여 준다.
  */
 export function SearchBox() {

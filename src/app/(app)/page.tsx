@@ -1,3 +1,4 @@
+import { Suspense } from "react";
 import { createClient } from "@/lib/supabase/server";
 import { listEntriesByDate, listUpcoming } from "@/lib/db/entries";
 import { listCategories } from "@/lib/db/categories";
@@ -6,6 +7,7 @@ import { listMovies } from "@/lib/db/movies";
 import { parseDateParam, today } from "@/lib/date";
 import type { Category, LogEntry, Movie } from "@/lib/db/types";
 import { DateNav } from "@/components/log/DateNav";
+import { SearchBox } from "@/components/SearchBox";
 import { DayNote } from "@/components/log/DayNote";
 import { LogBoard } from "@/components/log/LogBoard";
 import { errorMessage } from "@/lib/errors";
@@ -43,7 +45,12 @@ export default async function LogPage({ searchParams }: PageProps<"/">) {
 
   return (
     <main className="mx-auto flex w-full max-w-3xl flex-col gap-5 px-6 py-8">
-      <DateNav date={date} followsToday={explicitDate === null} />
+      <DateNav date={date} followsToday={explicitDate === null}>
+        {/* 검색창은 일지 맨 윗줄 오른쪽. 주소의 검색어를 읽으므로 Suspense 로 감싼다(Next.js 요구 사항) */}
+        <Suspense fallback={null}>
+          <SearchBox />
+        </Suspense>
+      </DateNav>
 
       {/* key: 날짜가 바뀌면 그 날짜의 내용으로 새로 만든다. 아래 LogBoard 와 형제라서 key 가 겹치지 않게 접두어를 붙인다. */}
       {!loadError && dayNote !== undefined && <DayNote key={`note-${date}`} date={date} initialContent={dayNote?.content ?? null} />}

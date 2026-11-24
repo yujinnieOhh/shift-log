@@ -279,7 +279,7 @@ export function TemperatureGrid({ date, isToday, initialRecords, baseline, initi
   return (
     <section aria-labelledby="temp-title" className="flex flex-col gap-2">
       <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
-        <h2 id="temp-title" className="font-point text-title">
+        <h2 id="temp-title" className="text-title font-bold">
           상영관 온도
         </h2>
         <p className="text-label text-text-3">

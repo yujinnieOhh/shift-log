@@ -98,8 +98,8 @@ function PickerBody({ movies, currentIds, onPick, onCreate, onClose }: Omit<Prop
 
   return (
     <div className="flex flex-col gap-3">
-      <h2 id="movie-picker-title" className="font-point text-title">
-        영화 태그 <span className="font-sans text-label font-normal text-text-3">여러 편을 고를 수 있습니다</span>
+      <h2 id="movie-picker-title" className="text-title font-bold">
+        영화 태그 <span className="text-label font-normal text-text-3">여러 편을 고를 수 있습니다</span>
       </h2>
 
       <input

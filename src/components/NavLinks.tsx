@@ -4,7 +4,8 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 
 const LINKS = [
-  { href: "/", label: "일지", isCurrent: (path: string) => path === "/" },
+  // 검색은 일지 화면에서 시작하므로 검색 결과 화면에서도 "일지"를 현재 메뉴로 표시한다
+  { href: "/", label: "일지", isCurrent: (path: string) => path === "/" || path === "/search" },
   { href: "/movies", label: "영화", isCurrent: (path: string) => path.startsWith("/movies") },
   { href: "/temperature", label: "온도", isCurrent: (path: string) => path.startsWith("/temperature") },
 ];

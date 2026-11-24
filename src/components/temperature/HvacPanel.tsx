@@ -34,25 +34,46 @@ const TIME = /^\d{2}:\d{2}$/;
 const list = (screens: number[]) => (screens.length === 0 ? "없음" : `${screens.join(" · ")}관`);
 
 /**
- * 현황의 관 이름 칩. 마우스를 올리거나 키보드로 포커스를 주면 그 관의 가장 마지막 온도 기록을 보여 준다.
- * 냉난방을 켤지 끌지 정할 때 온도 표까지 내려가지 않고 지금 온도를 바로 확인하려는 용도다.
+ * 현황의 관 버튼.
+ * - 누르면 그 관을 바로 켜거나 끈다(지금 시각으로 기록). 시각을 고쳐 넣어야 하면 "가동 관 변경"을 쓴다.
+ * - 마우스를 올리거나 키보드로 포커스를 주면 그 관의 가장 마지막 온도 기록을 보여 준다.
+ *   켤지 끌지 정할 때 온도 표까지 내려가지 않고 온도를 바로 확인하려는 용도다.
  */
-function ScreenChip({ screen, on, latest, today }: { screen: number; on: boolean; latest?: LatestTemp; today: string }) {
+function ScreenChip({
+  screen,
+  on,
+  latest,
+  today,
+  busy,
+  onToggle,
+}: {
+  screen: number;
+  on: boolean;
+  latest?: LatestTemp;
+  today: string;
+  busy: boolean;
+  onToggle: () => void;
+}) {
   const tipId = `screen-temp-${screen}`;
   const when = latest
     ? `${latest.date === today ? "" : `${formatShortDate(latest.date, today)} `}${String(latest.hour).padStart(2, "0")}시 기록`
     : null;
   return (
     <span className="group relative inline-flex">
-      <span
-        tabIndex={0}
+      <button
+        type="button"
+        onClick={onToggle}
+        disabled={busy}
+        aria-label={`${screen}관 ${on ? "켜짐, 누르면 끄기" : "꺼짐, 누르면 켜기"}`}
         aria-describedby={tipId}
-        className={`num inline-flex h-6 cursor-default items-center rounded-sm border px-1.5 font-semibold ${
-          on ? "border-done-bd bg-done-bg text-done-t" : "border-border-strong bg-surface text-text-2"
+        className={`num inline-flex h-6 items-center rounded-sm border px-1.5 font-semibold disabled:cursor-wait disabled:opacity-50 ${
+          on
+            ? "border-done-bd bg-done-bg text-done-t hover:border-done-solid"
+            : "border-border-strong bg-surface text-text-2 hover:border-text-3 hover:text-text"
         }`}
       >
         {screen}관
-      </span>
+      </button>
       <span
         id={tipId}
         role="tooltip"
@@ -60,7 +81,7 @@ function ScreenChip({ screen, on, latest, today }: { screen: number; on: boolean
       >
         {latest ? (
           <>
-            현재 <span className="num font-bold">{formatTenths(latest.tenths)}℃</span>
+            <span className="num font-bold">{formatTenths(latest.tenths)}℃</span>
             <span className="ml-1 opacity-80">({when})</span>
           </>
         ) : (
@@ -75,8 +96,10 @@ function ScreenChip({ screen, on, latest, today }: { screen: number; on: boolean
  * 냉난방 현황과 기록.
  *
  * 화면은 두 부분으로 나뉜다.
- * 1. 현황 + 바꾸기(오늘만): 지금 켜진 관 / 꺼진 관을 모아 보여 주고, "가동 관 변경"에서 켜 둘 관을 체크로 고른다.
- *    체크를 바꾼 관만 기록이 생긴다(켜져 있던 관의 체크를 빼면 "끔", 꺼져 있던 관을 체크하면 "켬", 그대로 둔 관은 아무 일 없음).
+ * 1. 현황 + 바꾸기(오늘만): 지금 켜진 관 / 꺼진 관을 모아 보여 준다.
+ *    - 관 버튼을 누르면 그 관 하나를 지금 시각으로 바로 켜고 끈다.
+ *    - "가동 관 변경"에서는 여러 관을 체크로 한꺼번에 고르고, 실제로 바꾼 시각을 고쳐 넣을 수 있다.
+ *      체크를 바꾼 관만 기록이 생긴다(켜져 있던 관의 체크를 빼면 "끔", 꺼져 있던 관을 체크하면 "켬", 그대로 둔 관은 아무 일 없음).
  * 2. 관별 가동 기록: 켜고 끈 일을 시간순 목록이 아니라 관마다 "11:02–11:12 · 12:09–12:40" 구간으로 묶어 보여 준다.
  *
  * 기록마다 시각이 두 개다. 작동 시각(실제로 켜고 끈 때, 고칠 수 있음)과 입력 시각(적은 때, 자동).
@@ -128,6 +151,31 @@ export function HvacPanel({ date, today, initialDayEvents, initialBefore, latest
     });
   }
 
+  // ───────── 관 버튼으로 바로 켜기/끄기 (오늘만) ─────────
+  const [toggling, setToggling] = useState<Set<number>>(new Set());
+  const [toggleError, setToggleError] = useState<string | null>(null);
+
+  async function toggleScreen(screen: number, on: boolean) {
+    if (toggling.has(screen)) return;
+    setToggling((prev) => new Set(prev).add(screen));
+    setToggleError(null);
+    try {
+      const saved = await addAirconEvents(supabase, [
+        { id: crypto.randomUUID(), screen_no: screen, is_on: !on, happened_at: new Date().toISOString() },
+      ]);
+      upsertEvents(saved);
+      logEvent(supabase, "hvac_change", { on: on ? 0 : 1, off: on ? 1 : 0, backdated: false, via: "chip" });
+    } catch {
+      setToggleError(`${screen}관을 ${on ? "끄지" : "켜지"} 못했습니다. 인터넷 연결을 확인하고 다시 눌러 주세요.`);
+    } finally {
+      setToggling((prev) => {
+        const next = new Set(prev);
+        next.delete(screen);
+        return next;
+      });
+    }
+  }
+
   // ───────── 가동 관 변경 (드롭다운, 오늘만) ─────────
   const [pickerOpen, setPickerOpen] = useState(false);
   const [draft, setDraft] = useState<Set<number>>(new Set());
@@ -166,6 +214,12 @@ export function HvacPanel({ date, today, initialDayEvents, initialBefore, latest
       document.removeEventListener("keydown", onKey);
     };
   }, [pickerOpen]);
+
+  // 전체: 모두 체크돼 있으면 전부 빼고, 하나라도 빠져 있으면 전부 체크한다(이미 체크된 관은 그대로).
+  const allChecked = SCREENS.every((s) => draft.has(s));
+  function toggleAll() {
+    setDraft(allChecked ? new Set() : new Set(SCREENS));
+  }
 
   const toOn = SCREENS.filter((s) => draft.has(s) && !onScreens.includes(s));
   const toOff = SCREENS.filter((s) => !draft.has(s) && onScreens.includes(s));
@@ -308,7 +362,15 @@ export function HvacPanel({ date, today, initialDayEvents, initialBefore, latest
     ) : (
       <span className="flex flex-wrap gap-1">
         {screens.map((s) => (
-          <ScreenChip key={s} screen={s} on={on} latest={latestTemps[s]} today={today} />
+          <ScreenChip
+            key={s}
+            screen={s}
+            on={on}
+            latest={latestTemps[s]}
+            today={today}
+            busy={toggling.has(s)}
+            onToggle={() => toggleScreen(s, on)}
+          />
         ))}
       </span>
     );
@@ -319,10 +381,10 @@ export function HvacPanel({ date, today, initialDayEvents, initialBefore, latest
       {isToday && (
         <section aria-labelledby="hvac-title" className="flex flex-col gap-2">
           <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
-            <h2 id="hvac-title" className="font-point text-title">
+            <h2 id="hvac-title" className="text-title font-bold">
               냉난방
             </h2>
-            <p className="text-label text-text-3">관 이름에 마우스를 올리면 그 관의 현재 온도가 보입니다</p>
+            <p className="text-label text-text-3">관을 누르면 바로 켜고 끕니다 · 마우스를 올리면 마지막 온도가 보입니다</p>
           </div>
           <div className="flex flex-wrap items-center gap-x-4 gap-y-2 rounded-md border border-border bg-surface px-3 py-2.5 shadow-sm">
             <div className="flex items-center gap-2">
@@ -359,6 +421,20 @@ export function HvacPanel({ date, today, initialDayEvents, initialBefore, latest
                     <legend className="mb-1.5 text-label font-semibold text-text-2">
                       켜 둘 관에 체크하세요 (체크를 빼면 꺼집니다)
                     </legend>
+                    <button
+                      type="button"
+                      onClick={toggleAll}
+                      aria-pressed={allChecked}
+                      title={allChecked ? "모두 끄기" : "모두 켜기"}
+                      className={`mb-0.5 flex h-8 items-center justify-center gap-1.5 rounded-md border font-semibold ${
+                        allChecked
+                          ? "border-done-bd bg-done-bg text-done-t"
+                          : "border-border-strong bg-surface text-text-2 hover:bg-surface-2"
+                      }`}
+                    >
+                      <span aria-hidden="true">{allChecked ? "☑" : "☐"}</span>
+                      전체
+                    </button>
                     <div className="grid grid-cols-4 gap-1.5">
                       {SCREENS.map((s) => {
                         const checked = draft.has(s);
@@ -440,6 +516,11 @@ export function HvacPanel({ date, today, initialDayEvents, initialBefore, latest
               )}
             </div>
           </div>
+          {toggleError && (
+            <p role="alert" className="text-label text-need-t">
+              {toggleError}
+            </p>
+          )}
         </section>
       )}
 
@@ -449,7 +530,7 @@ export function HvacPanel({ date, today, initialDayEvents, initialBefore, latest
       {/* ── 관별 가동 기록 (온도 표 아래) ── */}
       <section aria-labelledby="hvac-log-title" className="flex flex-col gap-2">
         <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
-          <h2 id="hvac-log-title" className="font-point text-title">
+          <h2 id="hvac-log-title" className="text-title font-bold">
             냉난방 관별 가동 기록 <span className="num text-label font-semibold text-text-3">{formatShortDate(date, today)}</span>
           </h2>
           <span className="text-label text-text-3">구간을 누르면 시각을 고치거나 지울 수 있습니다</span>
@@ -501,7 +582,7 @@ export function HvacPanel({ date, today, initialDayEvents, initialBefore, latest
         className="w-[min(24rem,calc(100vw-2rem))]"
       >
         <form onSubmit={submitForm} className="flex flex-col gap-3">
-          <h2 id="hvac-form-title" className="font-point text-title">
+          <h2 id="hvac-form-title" className="text-title font-bold">
             {form?.kind === "add"
               ? `가동 구간 추가 (${formatShortDate(date, today)})`
               : `${form?.screen}관 가동 구간 고치기`}

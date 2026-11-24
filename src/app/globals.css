@@ -3,27 +3,12 @@
 @import "pretendard/dist/web/variable/pretendardvariable-dynamic-subset.css";
 
 /*
- * 포인트 글꼴: ZEN SERIF (OA 엔터테인먼트, 눈누 https://noonnu.cc/font_page/1686)
- * 라이선스상 웹사이트 임베딩은 되지만 파일 수정·형식 변환·재배포는 금지라서,
- * 리포에 파일을 넣지 않고 눈누 CDN 의 원본 TTF 를 그대로 불러온다. 굵기는 Regular 하나뿐이라 굵게 하지 않고 쓴다.
- * 글꼴을 내려받는 동안에는 기본 글꼴로 먼저 보여 준다(font-display: swap).
- */
-@font-face {
-  font-family: "Zen Serif";
-  src: url("https://cdn.noonnu.cc/fonts/ZEN-SERIF-TTF-Regular.ttf") format("truetype");
-  font-weight: 400;
-  font-style: normal;
-  font-display: swap;
-}
-
-/*
  * 디자인 토큰 (디자인시스템 v0.1, 라이트 전용)
  * Tailwind v4 는 @theme 안의 변수를 유틸리티 클래스로 만들어 준다.
  *   --color-bg        → bg-bg, text-bg, border-bg …
  *   --color-need-t    → text-need-t
  *   --radius-md       → rounded-md
  *   --font-sans       → font-sans
- *   --font-point      → font-point (제목용 ZEN SERIF)
  * 다크 모드는 MVP 범위 밖이라 넣지 않는다. 필요해지면 디자인시스템.md 의 다크 토큰을 추가.
  */
 @theme {
@@ -84,8 +69,6 @@
   --font-sans:
     "Pretendard Variable", Pretendard, "IBM Plex Sans KR", system-ui,
     "Malgun Gothic", sans-serif;
-  /* 포인트(제목·로고) — font-point */
-  --font-point: "Zen Serif", var(--font-sans);
   --font-mono:
     var(--font-geist-mono), "IBM Plex Mono", "JetBrains Mono", ui-monospace,
     monospace;

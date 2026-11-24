@@ -23,7 +23,7 @@ export default async function FeedbackPage() {
 
   return (
     <main className="mx-auto flex w-full max-w-3xl flex-col gap-4 px-6 py-8">
-      <h1 className="flex items-baseline gap-2 font-point text-title">
+      <h1 className="flex items-baseline gap-2 text-title font-bold">
         받은 피드백
         {!loadError && <span className="num text-label font-semibold text-text-3">{items.length}건</span>}
       </h1>
