@@ -6,7 +6,11 @@ import type { LogEntry, NewLogEntry } from "./types";
  * 모든 함수는 실패 시 throw 한다. 호출하는 쪽(자동 저장 등)이 잡아서 "저장 실패" 표시·재시도를 처리한다.
  */
 
-/** 특정 날짜의 일지 (작성 순). */
+/**
+ * 특정 날짜의 일지에 보일 항목 (작성 순).
+ * 그 날짜에 쓴 항목 + 그 전에 썼지만 그날 "중요"로 떠 있던 항목.
+ * (조건은 types.ts 의 isShownOn 과 같은 내용을 DB 검색식으로 쓴 것이다.)
+ */
 export async function listEntriesByDate(
   supabase: SupabaseClient,
   date: string,
@@ -14,7 +18,7 @@ export async function listEntriesByDate(
   const { data, error } = await supabase
     .from("log_entries")
     .select("*")
-    .eq("entry_date", date)
+    .or(`entry_date.eq.${date},and(entry_date.lt.${date},or(is_important.eq.true,important_until.gte.${date}))`)
     .order("created_at", { ascending: true });
   if (error) throw error;
   return data as LogEntry[];
@@ -60,7 +64,9 @@ export async function createEntry(
 export async function updateEntry(
   supabase: SupabaseClient,
   id: string,
-  patch: Partial<Pick<LogEntry, "content" | "category" | "status" | "entry_date" | "movie_id">>,
+  patch: Partial<
+    Pick<LogEntry, "content" | "category" | "status" | "entry_date" | "movie_ids" | "is_important" | "important_until">
+  >,
 ): Promise<LogEntry> {
   const { data, error } = await supabase
     .from("log_entries")
@@ -86,7 +92,7 @@ export async function listEntriesByMovie(supabase: SupabaseClient, movieId: stri
   const { data, error } = await supabase
     .from("log_entries")
     .select("*")
-    .eq("movie_id", movieId)
+    .contains("movie_ids", [movieId])
     .order("entry_date", { ascending: true })
     .order("created_at", { ascending: true });
   if (error) throw error;

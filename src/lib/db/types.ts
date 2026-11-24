@@ -30,7 +30,12 @@ export type LogEntry = {
   content: string;
   status: Status | null;
   status_changed_at: string | null;
-  movie_id: string | null;
+  /** 영화 태그(영화 id 목록). 없으면 빈 배열. 한 항목에 여러 편을 달 수 있다. */
+  movie_ids: string[];
+  /** 지금 "중요"인지. 중요인 동안 등록일 이후 모든 날짜 일지 맨 위에 계속 나온다. */
+  is_important: boolean;
+  /** 중요를 해제했을 때 마지막으로 떠 있던 날짜 "YYYY-MM-DD". 해제한 적 없으면 null. */
+  important_until: string | null;
   created_at: string;
   updated_at: string;
 };
@@ -46,8 +51,29 @@ export type NewLogEntry = {
   category: string;
   content?: string;
   status?: Status | null;
-  movie_id?: string | null;
+  movie_ids?: string[];
+  is_important?: boolean;
 };
+
+/**
+ * 그 항목이 날짜 X 의 일지에 보이는지.
+ * - 그 날짜에 쓴 항목이면 보인다.
+ * - 그 전에 쓴 항목이라도 "중요"가 켜져 있거나, 해제했지만 X 까지는 떠 있었으면 보인다.
+ */
+export function isShownOn(entry: Pick<LogEntry, "entry_date" | "is_important" | "important_until">, date: string): boolean {
+  if (entry.entry_date === date) return true;
+  if (entry.entry_date > date) return false;
+  return entry.is_important || (entry.important_until !== null && entry.important_until >= date);
+}
+
+/** 그 날짜 일지에서 "중요" 묶음에 들어가는 항목인지 (그날 중요 표시가 살아 있던 항목) */
+export function isImportantOn(
+  entry: Pick<LogEntry, "entry_date" | "is_important" | "important_until">,
+  date: string,
+): boolean {
+  if (entry.entry_date > date) return false;
+  return entry.is_important || (entry.important_until !== null && entry.important_until >= date);
+}
 
 export type Feedback = {
   id: string;

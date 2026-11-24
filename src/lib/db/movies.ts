@@ -66,16 +66,19 @@ export type MovieStats = {
 export async function listMovieStats(supabase: SupabaseClient): Promise<Record<string, MovieStats>> {
   const { data, error } = await supabase
     .from("log_entries")
-    .select("movie_id, status, entry_date")
-    .not("movie_id", "is", null);
+    .select("movie_ids, status, entry_date")
+    .neq("movie_ids", "{}");
   if (error) throw error;
 
   const stats: Record<string, MovieStats> = {};
-  for (const row of data as { movie_id: string; status: string | null; entry_date: string }[]) {
-    const s = (stats[row.movie_id] ??= { total: 0, need: 0, lastDate: null });
-    s.total += 1;
-    if (row.status === "need") s.need += 1;
-    if (!s.lastDate || row.entry_date > s.lastDate) s.lastDate = row.entry_date;
+  for (const row of data as { movie_ids: string[]; status: string | null; entry_date: string }[]) {
+    // 한 항목에 영화가 여러 편 달려 있으면 그 영화들 각각에 한 건씩 센다
+    for (const movieId of row.movie_ids) {
+      const s = (stats[movieId] ??= { total: 0, need: 0, lastDate: null });
+      s.total += 1;
+      if (row.status === "need") s.need += 1;
+      if (!s.lastDate || row.entry_date > s.lastDate) s.lastDate = row.entry_date;
+    }
   }
   return stats;
 }

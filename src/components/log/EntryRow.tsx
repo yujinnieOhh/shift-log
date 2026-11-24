@@ -4,61 +4,75 @@ import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 import type { LogEntry, Status } from "@/lib/db/types";
 import { entryHref, formatChangedAt, formatShortDate, relativeDayLabel, toDateTimeString } from "@/lib/date";
-import { CalendarIcon, DatePickerButton } from "@/components/DatePickerButton";
-import { FilmIcon } from "@/components/movie/MoviePicker";
 import { useAutosave, type SaveState } from "@/lib/useAutosave";
+import { FilmIcon } from "@/components/movie/MoviePicker";
+import { RowMenu, type MenuItem } from "./RowMenu";
 import { SaveError, SaveIndicator } from "./SaveIndicator";
 import { StatusChip } from "./StatusChip";
 import { StatusPicker } from "./StatusPicker";
 
-type Props = {
-  entry: LogEntry;
-  /** 내용 저장. 실패하면 throw. 넘기지 않으면 내용은 읽기 전용. */
+/** 줄에서 일어나는 저장·요청을 부모(화면)에게 넘기는 함수 묶음. 넘기지 않은 기능은 그 줄에서 보이지 않는다. */
+export type EntryHandlers = {
+  /** 내용 저장. 실패하면 throw. */
   onSaveContent?: (id: string, content: string) => Promise<void>;
-  /** 상태 저장. 실패하면 throw. 넘기지 않으면 상태는 칩으로만 보여 준다. */
+  /** 상태 저장(null = 상태 없음). 실패하면 throw. */
   onSaveStatus?: (id: string, status: Status | null) => Promise<void>;
-  /** 삭제 요청(확인 창은 부모가 띄운다). 넘기지 않으면 삭제 버튼이 없다. */
+  /** 영화 태그 저장(빈 배열 = 태그 없음). 실패하면 throw. */
+  onSaveMovies?: (id: string, movieIds: string[]) => Promise<void>;
+  /** 중요 표시 켜기/끄기. 실패하면 throw. */
+  onSaveImportant?: (id: string, important: boolean) => Promise<void>;
+  /** 영화 선택 창을 열어 달라고 요청한다. 고르고 "적용"하면 onPick 이 불린다. */
+  onRequestMovie?: (currentIds: string[], onPick: (movieIds: string[]) => void) => void;
+  /** 삭제 요청 (확인 창은 부모가 띄운다) */
   onRequestDelete?: (entry: LogEntry) => void;
-  /** 다른 날짜 일지로 옮기기. 실패하면 throw. 넘기지 않으면 옮기기 버튼이 없다. */
-  onMove?: (id: string, date: string) => Promise<void>;
-  /** 영화 태그 저장(null = 태그 떼기). 실패하면 throw. */
-  onSaveMovie?: (id: string, movieId: string | null) => Promise<void>;
-  /** 영화 선택 창을 열어 달라고 요청한다. 넘기지 않으면 영화 태그는 이름만 보여 준다. */
-  onRequestMovie?: (currentId: string | null, onPick: (movieId: string | null) => void) => void;
+  /** 날짜 관련 요청: "move" = 다른 날짜로 옮기기, "copy" = 다른 날짜에도 쓰기(복사본) */
+  onRequestDate?: (entry: LogEntry, mode: "move" | "copy") => void;
   /** 영화 id → 이름 */
   movieNames?: Record<string, string>;
-  /** true 면 맨 앞에 작성 시각 대신 "이 항목이 달린 날짜"를 보여 준다 (다가오는 일정 목록용). */
+};
+
+type Props = EntryHandlers & {
+  entry: LogEntry;
+  /** true 면 맨 앞에 작성 시각 대신 "이 항목이 달린 날짜"를 보여 준다 (다가오는 일정·영화 모아보기용). */
   showDate?: boolean;
+  /** 카테고리 태그를 보여 줄지. 카테고리별로 묶은 목록에서는 묶음 제목이 있으니 끈다. */
+  showCategory?: boolean;
+  /** 지금 보고 있는 일지 날짜. 다른 날 쓴 항목(중요로 떠 있는 항목 등)의 작성 날짜를 표시하는 기준. */
+  viewDate?: string;
   /** 오늘 날짜(KST). "3일 후" 같은 표시와 날짜 링크에 쓴다. */
   today?: string;
-  /** true 면 영화 칩을 숨긴다 (영화 모아보기 화면에서는 모든 줄이 같은 영화라 필요 없다). */
-  hideMovie?: boolean;
+  /** 이 영화의 칩은 숨긴다 (영화 모아보기 화면에서는 모든 줄이 그 영화라 필요 없다). */
+  hideMovieId?: string;
   /** 검색 결과 등에서 이 줄을 찾아온 경우: 화면 가운데로 스크롤하고 테두리로 강조한다. */
   highlighted?: boolean;
 };
 
-/** 여러 저장(내용·상태·날짜) 중 가장 급한 쪽을 줄의 저장 상태로 보여 준다. */
+/** 여러 저장 중 가장 급한 쪽을 줄의 저장 상태로 보여 준다. */
 const PRIORITY: SaveState[] = ["error", "saving", "pending", "saved", "idle"];
-const worst = (a: SaveState, b: SaveState) => (PRIORITY.indexOf(a) <= PRIORITY.indexOf(b) ? a : b);
+const worst = (...states: SaveState[]) =>
+  states.reduce((a, b) => (PRIORITY.indexOf(a) <= PRIORITY.indexOf(b) ? a : b), "idle" as SaveState);
 
 /**
- * 일지 한 줄: 작성 시각(또는 날짜) · 카테고리 · 내용 · 저장 상태 · 상태 변경 시각 · 상태 버튼 · 옮기기 · 삭제.
- * 내용은 클릭하면 그 자리에서 고칠 수 있고, 입력이 멈추면 자동 저장된다. 상태·날짜는 누르는 즉시 저장된다.
+ * 일지 한 줄: 작성 시각(또는 날짜) · 카테고리 · 영화 칩 · 내용 · 저장 상태 · 상태 · 중요 · 더보기.
+ * 내용은 클릭하면 그 자리에서 고칠 수 있고 입력이 멈추면 자동 저장된다. 상태·중요·영화 태그는 바꾸는 즉시 저장된다.
  * 일지 화면, 다가오는 일정, 영화 모아보기가 모두 이 한 컴포넌트를 써서 수정·저장 동작이 어디서나 같다.
  */
 export function EntryRow({
   entry,
   onSaveContent,
   onSaveStatus,
-  onRequestDelete,
-  onMove,
-  onSaveMovie,
+  onSaveMovies,
+  onSaveImportant,
   onRequestMovie,
+  onRequestDelete,
+  onRequestDate,
   movieNames,
   showDate = false,
+  showCategory = true,
+  viewDate,
   today,
+  hideMovieId,
   highlighted = false,
-  hideMovie = false,
 }: Props) {
   const rowRef = useRef<HTMLLIElement>(null);
   useEffect(() => {
@@ -69,42 +83,33 @@ export function EntryRow({
   const [draft, setDraft] = useState(entry.content);
   const [savedContent, setSavedContent] = useState(entry.content);
   const [status, setStatus] = useState<Status | null>(entry.status);
+  // 상태(필요·예정·완료)는 필요한 항목에만 쓴다. 상태가 있는 항목이거나 "상태 넣기"를 고른 줄에서만 버튼을 보여 준다.
+  const [showStatus, setShowStatus] = useState(entry.status !== null);
+  const [movieIds, setMovieIds] = useState<string[]>(entry.movie_ids);
+  const [important, setImportant] = useState(entry.is_important);
 
   const content = useAutosave(async (value) => {
     await onSaveContent?.(entry.id, value);
     setSavedContent(value);
   });
-
-  // 상태도 같은 저장 규칙(한 번에 한 요청·최신 값만·실패 시 재시도)을 쓴다. 기다림 없이(0ms) 바로 보낸다.
-  // 훅이 문자열을 다루므로 "상태 없음"은 빈 문자열로 주고받는다.
+  // 아래 저장들도 같은 규칙(한 번에 한 요청·최신 값만·실패 시 재시도)을 쓴다. 기다림 없이(0ms) 바로 보낸다.
+  // 훅이 문자열을 다루므로 값은 문자열로 바꿔 주고받는다.
   const statusSave = useAutosave(async (value) => {
     await onSaveStatus?.(entry.id, (value || null) as Status | null);
   }, 0);
-
-  // 날짜 옮기기도 같은 저장 규칙. 성공하면 부모가 목록을 갱신해 이 줄은 새 날짜 쪽으로 옮겨 간다.
-  const moveSave = useAutosave(async (value) => {
-    await onMove?.(entry.id, value);
-  }, 0);
-
-  // 영화 태그도 같은 저장 규칙. "태그 없음"은 빈 문자열로 주고받는다.
-  const [movieId, setMovieId] = useState<string | null>(entry.movie_id);
   const movieSave = useAutosave(async (value) => {
-    await onSaveMovie?.(entry.id, value || null);
+    await onSaveMovies?.(entry.id, value ? value.split(",") : []);
   }, 0);
-  const movieName = movieId ? movieNames?.[movieId] : undefined;
-
-  function pickMovie(next: string | null) {
-    if (next === movieId) return;
-    setMovieId(next);
-    movieSave.change(next ?? "");
-  }
+  const importantSave = useAutosave(async (value) => {
+    await onSaveImportant?.(entry.id, value === "1");
+  }, 0);
 
   const done = status === "done";
-  const saveState = worst(worst(worst(content.state, statusSave.state), moveSave.state), movieSave.state);
+  const saveState = worst(content.state, statusSave.state, movieSave.state, importantSave.state);
   // 저장이 끝난 상태에 대해서만 시각을 보여 준다(누른 직후에는 아직 서버 시각이 없다).
   const changedAt =
     status && entry.status === status && entry.status_changed_at
-      ? formatChangedAt(entry.status_changed_at, entry.entry_date)
+      ? formatChangedAt(entry.status_changed_at, viewDate ?? entry.entry_date)
       : null;
 
   function handleChange(value: string) {
@@ -128,6 +133,17 @@ export function EntryRow({
     statusSave.change(next ?? "");
   }
 
+  function pickMovies(next: string[]) {
+    setMovieIds(next);
+    movieSave.change(next.join(","));
+  }
+
+  function toggleImportant() {
+    const next = !important;
+    setImportant(next);
+    importantSave.change(next ? "1" : "0");
+  }
+
   // 작성 시각에 마우스를 올리면 작성·마지막 변경 시각을 날짜까지 보여 준다.
   // updated_at 은 내용이든 상태든 어느 칸이 바뀌어도 갱신되는 "마지막 변경" 시각이다.
   const changed = entry.updated_at !== entry.created_at;
@@ -135,18 +151,42 @@ export function EntryRow({
     ? `작성 ${toDateTimeString(entry.created_at)} · 마지막 변경 ${toDateTimeString(entry.updated_at)}`
     : `작성 ${toDateTimeString(entry.created_at)}`;
 
-  function requestDelete() {
-    // 아직 안 보낸 내용 수정은 버린다(곧 지울 줄에 저장을 시도하지 않게). 화면의 글자를 그대로 확인 창에 보여 준다.
-    content.discard();
-    onRequestDelete?.({ ...entry, content: draft.trim() || savedContent, status });
-  }
+  /** 지금 화면에 보이는 값 그대로의 항목 (확인 창·복사에 쓴다) */
+  const current = (): LogEntry => ({
+    ...entry,
+    content: draft.trim() || savedContent,
+    status,
+    movie_ids: movieIds,
+    is_important: important,
+  });
 
   function retry() {
     void content.flush();
     void statusSave.flush();
-    void moveSave.flush();
     void movieSave.flush();
+    void importantSave.flush();
   }
+
+  const menu: MenuItem[] = [];
+  if (onRequestMovie) menu.push({ label: "영화 태그", onSelect: () => onRequestMovie(movieIds, pickMovies) });
+  if (onSaveStatus && !showStatus) menu.push({ label: "상태 넣기 (필요·예정·완료)", onSelect: () => setShowStatus(true) });
+  if (onRequestDate) {
+    menu.push({ label: "다른 날짜에도 쓰기", onSelect: () => onRequestDate(current(), "copy") });
+    menu.push({ label: "다른 날짜로 옮기기", onSelect: () => onRequestDate(current(), "move") });
+  }
+  if (onRequestDelete) {
+    menu.push({
+      label: "삭제",
+      danger: true,
+      onSelect: () => {
+        // 아직 안 보낸 내용 수정은 버린다(곧 지울 줄에 저장을 시도하지 않게).
+        content.discard();
+        onRequestDelete(current());
+      },
+    });
+  }
+
+  const shownMovies = movieIds.filter((id) => id !== hideMovieId && movieNames?.[id]);
 
   return (
     <li
@@ -170,24 +210,28 @@ export function EntryRow({
           </span>
         ) : (
           <time dateTime={entry.created_at} title={timeTitle} className="num shrink-0 text-meta text-text-3">
-            {/* 다른 날 미리 써 둔 항목(예정 일정)은 작성 날짜까지 보여 준다: "11/19 23:50" */}
-            {formatChangedAt(entry.created_at, entry.entry_date)}
+            {/* 보고 있는 날짜와 다른 날 쓴 항목(예정 일정, 중요로 떠 있는 항목)은 작성 날짜까지 보여 준다: "11/19 23:50" */}
+            {formatChangedAt(entry.created_at, viewDate ?? entry.entry_date)}
           </time>
         )}
-        <span className="shrink-0 rounded-sm border border-border-strong px-1.5 text-label font-semibold text-text-2">
-          {entry.category}
-        </span>
 
-        {movieName && movieId && !hideMovie && (
+        {showCategory && (
+          <span className="shrink-0 rounded-sm border border-border-strong px-1.5 text-label font-semibold text-text-2">
+            {entry.category}
+          </span>
+        )}
+
+        {shownMovies.map((id) => (
           <Link
-            href={`/movies/${movieId}`}
-            title={`${movieName} 기록 모아보기`}
+            key={id}
+            href={`/movies/${id}`}
+            title={`${movieNames?.[id]} 기록 모아보기`}
             className="inline-flex shrink-0 items-center gap-1 self-center rounded-sm bg-ink px-1.5 py-0.5 text-label font-semibold text-on-ink hover:bg-ink-hover"
           >
             <FilmIcon size={12} />
-            {movieName}
+            {movieNames?.[id]}
           </Link>
-        )}
+        ))}
 
         {onSaveContent ? (
           <textarea
@@ -214,7 +258,7 @@ export function EntryRow({
           </p>
         )}
 
-        {(onSaveContent || onSaveStatus) && <SaveIndicator state={saveState} />}
+        {onSaveContent && <SaveIndicator state={saveState} />}
 
         {changedAt && (
           <time
@@ -227,56 +271,33 @@ export function EntryRow({
           </time>
         )}
 
-        {onSaveStatus ? (
-          <StatusPicker value={status} onChange={handleStatus} />
-        ) : (
-          status && <StatusChip status={status} />
-        )}
+        {onSaveStatus
+          ? showStatus && <StatusPicker value={status} onChange={handleStatus} />
+          : status && <StatusChip status={status} />}
 
-        {onRequestMovie && (
+        {onSaveImportant && (
           <button
             type="button"
-            onClick={() => onRequestMovie(movieId, pickMovie)}
-            aria-label={`${entry.category} 항목 영화 태그 ${movieName ? "바꾸기" : "달기"}`}
-            title={movieName ? "영화 태그 바꾸기" : "영화 태그 달기"}
-            className="inline-flex h-6 w-6 shrink-0 items-center justify-center self-center rounded-sm text-text-3 hover:bg-surface-2 hover:text-text"
+            onClick={toggleImportant}
+            aria-pressed={important}
+            aria-label={`${entry.category} 항목 중요 표시`}
+            title={important ? "중요 해제 (내일부터 매일 일지에 나오지 않습니다)" : "중요로 표시 (해제할 때까지 매일 일지 맨 위에 나옵니다)"}
+            className={`inline-flex h-6 w-6 shrink-0 items-center justify-center self-center rounded-sm ${
+              important ? "text-warn-solid hover:bg-warn-bg" : "text-text-3 hover:bg-surface-2 hover:text-text"
+            }`}
           >
-            <FilmIcon />
-          </button>
-        )}
-
-        {onMove && (
-          <DatePickerButton
-            value={entry.entry_date}
-            onChange={(picked) => {
-              if (picked !== entry.entry_date) moveSave.change(picked);
-            }}
-            label={`${entry.category} 항목을 다른 날짜로 옮기기`}
-            className="inline-flex h-6 w-6 items-center justify-center self-center rounded-sm text-text-3 hover:bg-surface-2 hover:text-text"
-          >
-            <CalendarIcon size={14} />
-          </DatePickerButton>
-        )}
-
-        {onRequestDelete && (
-          <button
-            type="button"
-            onClick={requestDelete}
-            aria-label={`${entry.category} 항목 삭제`}
-            title="삭제"
-            className="-mr-1 inline-flex h-6 w-6 shrink-0 items-center justify-center self-center rounded-sm text-text-3 hover:bg-need-bg hover:text-need-t"
-          >
-            <svg width="14" height="14" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+            <svg width="15" height="15" viewBox="0 0 16 16" fill={important ? "currentColor" : "none"} aria-hidden="true">
               <path
-                d="M3 4.5h10M6.5 4.5V3h3v1.5M4.5 4.5l.6 8a1 1 0 0 0 1 .9h3.8a1 1 0 0 0 1-.9l.6-8M6.8 7v4M9.2 7v4"
+                d="M8 1.8l1.9 3.9 4.3.6-3.1 3 .7 4.3L8 11.6l-3.8 2 .7-4.3-3.1-3 4.3-.6L8 1.8z"
                 stroke="currentColor"
-                strokeWidth="1.3"
-                strokeLinecap="round"
+                strokeWidth="1.2"
                 strokeLinejoin="round"
               />
             </svg>
           </button>
         )}
+
+        {menu.length > 0 && <RowMenu label={`${entry.category} 항목 더보기`} items={menu} />}
       </div>
       {saveState === "error" && <SaveError onRetry={retry} />}
     </li>

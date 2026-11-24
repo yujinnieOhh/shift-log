@@ -2,10 +2,11 @@
 
 import Link from "next/link";
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
-import type { Category } from "@/lib/db/types";
+import type { Category, Status } from "@/lib/db/types";
 import { formatShortDate, logHref, parseDateParam, relativeDayLabel } from "@/lib/date";
 import { CalendarIcon, DatePickerButton } from "@/components/DatePickerButton";
 import { FilmIcon } from "@/components/movie/MoviePicker";
+import { StatusPicker } from "./StatusPicker";
 
 type Props = {
   /** 지금 보고 있는 일지의 날짜. 새 항목의 기본 저장 날짜이고, 쓰다 만 내용도 이 날짜별로 보관한다. */
@@ -19,12 +20,13 @@ type Props = {
     category: string;
     content: string;
     entryDate: string;
-    movieId: string | null;
+    movieIds: string[];
+    status: Status | null;
   }) => Promise<void>;
   /** 영화 id → 이름 */
   movieNames: Record<string, string>;
-  /** 영화 선택 창을 열어 달라고 요청한다. 고르면 onPick 이 불린다(null = 태그 없음). */
-  onRequestMovie: (currentId: string | null, onPick: (movieId: string | null) => void) => void;
+  /** 영화 선택 창을 열어 달라고 요청한다. 고르고 "적용"하면 onPick 이 불린다(빈 배열 = 태그 없음). */
+  onRequestMovie: (currentIds: string[], onPick: (movieIds: string[]) => void) => void;
 };
 
 const CUSTOM = "__custom__";
@@ -35,9 +37,11 @@ type Draft = {
   custom: string;
   content: string;
   target: string | null;
-  movieId: string | null;
+  movieIds: string[];
+  status: Status | null;
 };
-const EMPTY: Draft = { selected: null, custom: "", content: "", target: null, movieId: null };
+const EMPTY: Draft = { selected: null, custom: "", content: "", target: null, movieIds: [], status: null };
+const STATUSES: Status[] = ["need", "plan", "done"];
 const draftKey = (date: string) => `shiftlog:draft:${date}`;
 
 function readDraft(date: string): Draft {
@@ -50,7 +54,8 @@ function readDraft(date: string): Draft {
       custom: typeof d.custom === "string" ? d.custom : "",
       content: typeof d.content === "string" ? d.content : "",
       target: parseDateParam(d.target ?? undefined),
-      movieId: typeof d.movieId === "string" ? d.movieId : null,
+      movieIds: Array.isArray(d.movieIds) ? d.movieIds.filter((id): id is string => typeof id === "string") : [],
+      status: STATUSES.includes(d.status as Status) ? (d.status as Status) : null,
     };
   } catch {
     return EMPTY; // 저장소를 못 쓰는 환경(시크릿 창 등)에서도 화면은 정상 동작
@@ -59,7 +64,14 @@ function readDraft(date: string): Draft {
 
 function writeDraft(date: string, draft: Draft) {
   try {
-    if (!draft.content && !draft.custom && !draft.selected && !draft.target && !draft.movieId) {
+    if (
+      !draft.content &&
+      !draft.custom &&
+      !draft.selected &&
+      !draft.target &&
+      draft.movieIds.length === 0 &&
+      !draft.status
+    ) {
       localStorage.removeItem(draftKey(date));
     }
     else localStorage.setItem(draftKey(date), JSON.stringify(draft));
@@ -101,10 +113,10 @@ function ComposerForm({
   const [content, setContent] = useState(initial.content);
   // 저장할 날짜. 기본은 지금 보고 있는 일지 날짜이고, 달력으로 다른 날(주로 미래 = 예정 일정)을 고를 수 있다.
   const [target, setTarget] = useState(initial.target ?? date);
-  // 영화 태그(선택 사항). 보관해 둔 id 의 영화가 그 사이 지워졌으면 태그 없음으로 본다.
-  const [movieId, setMovieId] = useState<string | null>(
-    initial.movieId && movieNames[initial.movieId] ? initial.movieId : null,
-  );
+  // 영화 태그(선택 사항, 여러 편 가능). 보관해 둔 id 중 그 사이 지워진 영화는 뺀다.
+  const [movieIds, setMovieIds] = useState<string[]>(() => initial.movieIds.filter((id) => movieNames[id]));
+  // 상태(선택 사항). 필요한 항목에만 넣는다. 아무것도 안 고르면 상태 없이 저장된다.
+  const [status, setStatus] = useState<Status | null>(initial.status);
   const [saving, setSaving] = useState(false);
   const [message, setMessage] = useState<string | null>(null);
   // 다른 날짜로 저장했을 때의 안내 ("11/25 (수) 일지에 저장했습니다")
@@ -120,8 +132,8 @@ function ComposerForm({
   // 서버가 그린 첫 화면(persist=false)은 보관 값을 아직 읽지 않은 빈 상태라, 여기서 쓰면 보관 값을 지워 버린다.
   useEffect(() => {
     if (!persist) return;
-    writeDraft(date, { selected, custom, content, target: target === date ? null : target, movieId });
-  }, [persist, date, selected, custom, content, target, movieId]);
+    writeDraft(date, { selected, custom, content, target: target === date ? null : target, movieIds, status });
+  }, [persist, date, selected, custom, content, target, movieIds, status]);
 
   const category = selected === CUSTOM ? custom.trim() : selected;
 
@@ -153,15 +165,16 @@ function ComposerForm({
     setSaving(true);
     setMessage(null);
     try {
-      await onSubmit({ id: pendingId.current, category, content: text, entryDate: target, movieId });
+      await onSubmit({ id: pendingId.current, category, content: text, entryDate: target, movieIds, status });
       pendingId.current = null;
       setContent("");
       // 다른 날짜로 보낸 항목은 지금 보는 목록에 안 나타날 수 있으니 어디로 갔는지 알려 준다.
       setSavedElsewhere(target === date ? null : target);
       // 다음 항목이 실수로 같은 미래 날짜에 들어가지 않도록 저장 날짜는 원래대로 돌린다.
       setTarget(date);
-      // 영화 태그도 항목마다 따로 고르게 비운다(다음 항목에 실수로 붙지 않게).
-      setMovieId(null);
+      // 영화 태그와 상태도 항목마다 따로 고르게 비운다(다음 항목에 실수로 붙지 않게).
+      setMovieIds([]);
+      setStatus(null);
     } catch {
       // 입력한 내용은 그대로 둔다. 다시 Enter 를 누르면 같은 id 로 재시도된다.
       setMessage("저장하지 못했습니다. 내용은 그대로 있습니다. 인터넷 연결을 확인하고 다시 시도해 주세요.");
@@ -273,31 +286,37 @@ function ComposerForm({
             </span>
           )}
         </DatePickerButton>
-        <span className="inline-flex items-center">
-          <button
-            type="button"
-            onClick={() => onRequestMovie(movieId, setMovieId)}
-            className={`inline-flex h-7 items-center gap-1.5 border px-2 font-semibold ${
-              movieId
-                ? "rounded-l-md border-ink bg-ink text-on-ink"
-                : "rounded-md border-border-strong bg-surface text-text-2 hover:bg-surface-2"
-            }`}
+        <button
+          type="button"
+          onClick={() => onRequestMovie(movieIds, setMovieIds)}
+          className="inline-flex h-7 items-center gap-1.5 rounded-md border border-border-strong bg-surface px-2 font-semibold text-text-2 hover:bg-surface-2"
+        >
+          <FilmIcon />
+          영화 태그
+        </button>
+        {movieIds.map((id) => (
+          <span
+            key={id}
+            className="inline-flex h-7 items-center gap-1 rounded-md bg-ink pr-1 pl-2 font-semibold text-on-ink"
           >
-            <FilmIcon />
-            {movieId ? movieNames[movieId] : "영화 태그"}
-          </button>
-          {movieId && (
+            {movieNames[id]}
             <button
               type="button"
-              onClick={() => setMovieId(null)}
-              aria-label="영화 태그 떼기"
-              title="영화 태그 떼기"
-              className="inline-flex h-7 items-center rounded-r-md border border-l-0 border-ink px-1.5 text-text-2 hover:bg-surface-2"
+              onClick={() => setMovieIds((prev) => prev.filter((x) => x !== id))}
+              aria-label={`${movieNames[id]} 태그 떼기`}
+              title="태그 떼기"
+              className="inline-flex h-5 w-5 items-center justify-center rounded-sm hover:bg-ink-hover"
             >
               ×
             </button>
-          )}
+          </span>
+        ))}
+
+        <span className="inline-flex items-center gap-1.5">
+          <span className="text-text-3">상태(선택)</span>
+          <StatusPicker value={status} onChange={setStatus} />
         </span>
+
         {target === date ? (
           <span className="text-text-3">미래 일정은 날짜를 바꿔 등록하세요</span>
         ) : (

@@ -8,19 +8,19 @@ import { Modal } from "@/components/Modal";
 type Props = {
   open: boolean;
   movies: Movie[];
-  /** 지금 달려 있는 영화 id (없으면 null) */
-  currentId: string | null;
-  /** 영화를 골랐을 때(null = 태그 없음) */
-  onPick: (movieId: string | null) => void;
+  /** 지금 달려 있는 영화 id 목록 */
+  currentIds: string[];
+  /** "적용"을 눌렀을 때: 고른 영화 id 목록 (빈 배열 = 태그 없음) */
+  onPick: (movieIds: string[]) => void;
   /** 새 영화를 목록에 추가하고 그 영화를 돌려준다. 실패하면 throw. */
   onCreate: (name: string) => Promise<Movie>;
   onClose: () => void;
 };
 
 /**
- * 영화 태그 선택 창.
+ * 영화 태그 선택 창. 한 항목에 영화를 여러 편 달 수 있어서 체크로 고르고 "적용"을 누른다.
  * 영화 이름은 직접 타이핑해 붙이지 않고 목록에서 고른다. 표기가 갈리면("암살자들" / "암살자(들)") 모아보기가 깨지기 때문.
- * 목록에 없으면 이 창에서 바로 새 영화로 추가하고 곧바로 선택된다.
+ * 목록에 없으면 이 창에서 바로 새 영화로 추가하고, 추가한 영화는 곧바로 체크된다.
  */
 export function MoviePicker({ open, onClose, ...rest }: Props) {
   return (
@@ -30,8 +30,9 @@ export function MoviePicker({ open, onClose, ...rest }: Props) {
   );
 }
 
-function PickerBody({ movies, currentId, onPick, onCreate, onClose }: Omit<Props, "open">) {
+function PickerBody({ movies, currentIds, onPick, onCreate, onClose }: Omit<Props, "open">) {
   const [query, setQuery] = useState("");
+  const [checked, setChecked] = useState<Set<string>>(() => new Set(currentIds));
   const [showEnded, setShowEnded] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -43,8 +44,17 @@ function PickerBody({ movies, currentId, onPick, onCreate, onClose }: Omit<Props
   // 띄어쓰기·대소문자만 다른 이름이 이미 있으면 "새로 추가" 대신 그 영화를 고르게 한다.
   const same = key ? movies.find((m) => movieKey(m.name) === key) : undefined;
   const canCreate = key !== "" && !same;
-  // 검색 중이면 종영 영화도 바로 보여 준다(이미 있는 영화를 또 추가하지 않게).
-  const endedOpen = showEnded || key !== "";
+  // 검색 중이거나, 종영 영화가 이미 체크돼 있으면 종영 목록도 펼쳐 보여 준다.
+  const endedOpen = showEnded || key !== "" || ended.some((m) => checked.has(m.id));
+
+  function toggle(id: string) {
+    setChecked((prev) => {
+      const next = new Set(prev);
+      if (next.has(id)) next.delete(id);
+      else next.add(id);
+      return next;
+    });
+  }
 
   async function create() {
     if (busy || !canCreate) return;
@@ -52,39 +62,44 @@ function PickerBody({ movies, currentId, onPick, onCreate, onClose }: Omit<Props
     setError(null);
     try {
       const movie = await onCreate(cleanMovieName(query));
-      onPick(movie.id);
+      setChecked((prev) => new Set(prev).add(movie.id));
+      setQuery("");
     } catch {
       setError("영화를 추가하지 못했습니다. 인터넷 연결을 확인하고 다시 시도해 주세요.");
+    } finally {
       setBusy(false);
     }
   }
 
   function handleEnter() {
-    if (same) onPick(same.id);
-    else if (active.length === 1 && ended.length === 0) onPick(active[0].id);
-    else if (canCreate) void create();
+    if (same) {
+      // 이미 있는 영화 이름을 그대로 쳤으면 그 영화를 체크하고 검색어를 비운다
+      setChecked((prev) => new Set(prev).add(same.id));
+      setQuery("");
+    } else if (canCreate) void create();
   }
 
   const item = (m: Movie) => (
     <li key={m.id}>
-      <button
-        type="button"
-        onClick={() => onPick(m.id)}
-        aria-current={m.id === currentId ? "true" : undefined}
-        className={`flex w-full items-center justify-between rounded-sm px-2 py-1.5 text-left hover:bg-surface-2 ${
-          m.id === currentId ? "bg-surface-2 font-semibold" : ""
-        }`}
-      >
-        <span>{m.name}</span>
-        {m.id === currentId && <span className="text-label text-text-3">지금 태그</span>}
-      </button>
+      <label className="flex cursor-pointer items-center gap-2 rounded-sm px-2 py-1.5 hover:bg-surface-2">
+        <input
+          type="checkbox"
+          checked={checked.has(m.id)}
+          onChange={() => toggle(m.id)}
+          className="h-4 w-4 accent-ink"
+        />
+        <span className={checked.has(m.id) ? "font-semibold" : ""}>{m.name}</span>
+      </label>
     </li>
   );
+
+  // 체크한 영화를 목록 순서(상영 중 먼저, 이름순)대로 돌려준다
+  const picked = movies.filter((m) => checked.has(m.id));
 
   return (
     <div className="flex flex-col gap-3">
       <h2 id="movie-picker-title" className="text-title font-bold">
-        영화 태그
+        영화 태그 <span className="text-label font-normal text-text-3">여러 편을 고를 수 있습니다</span>
       </h2>
 
       <input
@@ -150,21 +165,31 @@ function PickerBody({ movies, currentId, onPick, onCreate, onClose }: Omit<Props
         </p>
       )}
 
-      <div className="flex justify-between gap-2">
-        <button
-          type="button"
-          onClick={() => onPick(null)}
-          disabled={currentId === null}
-          className="h-9 rounded-md border border-border-strong px-3 font-medium hover:bg-surface-2 disabled:opacity-40"
-        >
-          태그 떼기
-        </button>
+      <p aria-live="polite" className="rounded-sm bg-surface-2 px-2 py-1.5 text-label">
+        {picked.length === 0 ? (
+          <span className="text-text-3">고른 영화 없음 (태그를 달지 않습니다)</span>
+        ) : (
+          <>
+            <span className="text-text-3">고른 영화 </span>
+            <span className="font-semibold">{picked.map((m) => m.name).join(" · ")}</span>
+          </>
+        )}
+      </p>
+
+      <div className="flex justify-end gap-2">
         <button
           type="button"
           onClick={onClose}
-          className="h-9 rounded-md border border-border-strong px-4 font-medium hover:bg-surface-2"
+          className="h-9 rounded-md border border-border-strong bg-surface px-4 font-medium hover:bg-surface-2"
         >
-          닫기
+          취소
+        </button>
+        <button
+          type="button"
+          onClick={() => onPick(picked.map((m) => m.id))}
+          className="h-9 rounded-md bg-ink px-4 font-semibold text-on-ink hover:bg-ink-hover"
+        >
+          적용
         </button>
       </div>
     </div>

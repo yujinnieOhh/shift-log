@@ -25,14 +25,15 @@ const byDateThenCreated = (a: LogEntry, b: LogEntry) =>
  * 일지 화면과 같은 처리(useEntryBoard)를 쓰므로 여기서 상태·내용을 바꾸면 일지에서도 바뀐 것으로 보인다.
  */
 export function MovieBoard({ movie, initialEntries, initialMovies, today }: Props) {
-  const { supabase, all, generation, handlers, dialogs } = useEntryBoard({
+  const { supabase, all, generation, handlers, dialogs, notice } = useEntryBoard({
     initialEntries,
     initialMovies,
+    today,
     reload: (client) => listEntriesByMovie(client, movie.id),
   });
 
   // 이 화면에서 태그를 다른 영화로 바꾸거나 떼면 그 줄은 여기서 빠진다.
-  const entries = useMemo(() => all.filter((e) => e.movie_id === movie.id).sort(byDateThenCreated), [all, movie.id]);
+  const entries = useMemo(() => all.filter((e) => e.movie_ids.includes(movie.id)).sort(byDateThenCreated), [all, movie.id]);
   const needCount = entries.filter((e) => e.status === "need").length;
 
   const [active, setActive] = useState(movie.is_active);
@@ -104,11 +105,13 @@ export function MovieBoard({ movie, initialEntries, initialMovies, today }: Prop
         오래된 날짜부터 보여 줍니다. 날짜를 누르면 그 날짜 일지로 갑니다. 여기서 고친 내용과 상태는 일지에도 그대로 반영됩니다.
       </p>
 
+      {notice}
+
       <EntryList
         entries={entries}
         generation={generation}
         showDate
-        hideMovie
+        hideMovieId={movie.id}
         today={today}
         emptyText="이 영화 태그가 달린 항목이 아직 없습니다. 일지에서 항목을 쓸 때 ‘영화 태그’를 달면 여기에 모입니다."
         {...handlers}
