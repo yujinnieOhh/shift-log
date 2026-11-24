@@ -90,3 +90,19 @@ export type UsageEvent = {
   meta: Record<string, unknown>;
   created_at: string;
 };
+
+/**
+ * 그 항목이 날짜 X 일지의 "다가오는 일정"에 보이는지.
+ * 조건은 entries.ts 의 listUpcoming 과 같다: X 보다 뒤 날짜의 항목이고, (X 에 등록했거나) (일정이 X 바로 다음 날).
+ * @param createdDate 그 항목을 등록한 날짜 (KST "YYYY-MM-DD")
+ * @param nextDate X 의 다음 날
+ */
+export function isUpcomingOn(
+  entry: Pick<LogEntry, "entry_date">,
+  createdDate: string,
+  date: string,
+  nextDate: string,
+): boolean {
+  if (entry.entry_date <= date) return false;
+  return createdDate === date || entry.entry_date === nextDate;
+}

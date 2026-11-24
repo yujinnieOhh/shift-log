@@ -1,6 +1,5 @@
 "use client";
 
-import Link from "next/link";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { createClient } from "@/lib/supabase/client";
 import { addFeedback } from "@/lib/db/feedback";
@@ -130,9 +129,6 @@ export function FeedbackWidget() {
             </>
           )}
 
-          <Link href="/feedback" className="self-start text-meta text-text-3 underline hover:text-text">
-            지금까지 남긴 피드백 보기
-          </Link>
         </form>
       )}
 

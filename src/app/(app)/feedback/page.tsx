@@ -8,7 +8,8 @@ import { FeedbackList } from "@/components/feedback/FeedbackList";
 /**
  * 받은 피드백 보기. 주소: /feedback
  * 상단 메뉴에는 넣지 않았다(시범운영 동안 운영자가 확인하는 화면이라 평소 업무 화면과 섞지 않으려고).
- * 피드백 창 아래의 "지금까지 남긴 피드백 보기" 링크나 주소로 들어온다.
+ * 화면 어디에도 링크를 두지 않았고, 이 주소를 직접 입력해 들어온다. 매니저들이 서로의 글을 보게 되면 솔직한 단점을 덜 쓸 수 있어서다.
+ * (같은 공유 계정이라 주소를 알면 볼 수는 있다. 막는 것이 아니라 드러내지 않는 수준이다.)
  */
 export default async function FeedbackPage() {
   const supabase = await createClient();

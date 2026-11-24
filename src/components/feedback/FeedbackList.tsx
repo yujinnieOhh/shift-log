@@ -65,7 +65,7 @@ export function FeedbackList({ initial, today }: { initial: Feedback[]; today: s
   if (items.length === 0) {
     return (
       <p className="rounded-md border border-dashed border-border-strong px-3 py-6 text-center text-text-3">
-        아직 받은 피드백이 없습니다. 화면 오른쪽 아래 ‘피드백’ 버튼으로 남길 수 있습니다.
+        아직 받은 피드백이 없습니다.
       </p>
     );
   }

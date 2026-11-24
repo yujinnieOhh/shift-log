@@ -2,7 +2,16 @@
 
 import { useMemo, useSyncExternalStore } from "react";
 import { createEntry, listEntriesByDate, listUpcoming } from "@/lib/db/entries";
-import { isImportantOn, isShownOn, type Category, type LogEntry, type Movie, type Status } from "@/lib/db/types";
+import {
+  isImportantOn,
+  isShownOn,
+  isUpcomingOn,
+  type Category,
+  type LogEntry,
+  type Movie,
+  type Status,
+} from "@/lib/db/types";
+import { addDays, toDateString } from "@/lib/date";
 import { Composer } from "./Composer";
 import { EntryList } from "./EntryList";
 import { useEntryBoard } from "./useEntryBoard";
@@ -13,8 +22,8 @@ type Props = {
   /** 오늘 날짜 (KST). 서버가 정해서 내려 준다. */
   today: string;
   initialEntries: LogEntry[];
-  /** 다가오는 일정(오늘보다 뒤 날짜의 항목). 오늘 일지를 볼 때만 내려온다. 그 외에는 null. */
-  initialUpcoming: LogEntry[] | null;
+  /** 이 날짜 일지에 보여 줄 다가오는 일정 (이 날 등록한 예정 일정 + 바로 다음 날 일정) */
+  initialUpcoming: LogEntry[];
   categories: Category[];
   /** 영화 목록(상영 중 + 종영). 영화 태그 선택에 쓴다. */
   initialMovies: Movie[];
@@ -37,24 +46,21 @@ const readHashId = () => (window.location.hash.startsWith("#e-") ? window.locati
  * 항목은 한 목록(all)에 담고, 화면의 묶음들은 그 목록을 조건으로 걸러 보여 준다.
  * - 중요: 그 날짜에 중요로 떠 있는 항목 (다른 날 쓴 것도 포함)
  * - 카테고리별 묶음: 그 날짜에 쓴 나머지 항목을 운영·매점… 끼리 모은 것
- * - 다가오는 일정: 오늘보다 뒤 날짜의 항목 (오늘 일지에서만)
+ * - 다가오는 일정: 이 날짜보다 뒤의 항목 중, 이 날 등록했거나 일정이 바로 다음 날인 것
+ *   (예정 일정은 등록한 날 · 일정 전날 · 일정 당일, 세 날의 일지에만 나온다)
  * 같은 항목이 복제돼 있지 않으므로 어느 묶음에서 고치든 한 번만 저장된다.
  *
  * 수정·상태·삭제 같은 줄 단위 처리는 useEntryBoard(영화 화면과 공용)가 맡는다.
  */
 export function LogBoard({ date, today, initialEntries, initialUpcoming, categories, initialMovies }: Props) {
-  const showUpcoming = initialUpcoming !== null;
   const highlightId = useSyncExternalStore(subscribeHash, readHashId, () => null);
 
   const { supabase, all, setAll, generation, handlers, movieNames, requestMovie, dialogs, notice } = useEntryBoard({
-    initialEntries: [...initialEntries, ...(initialUpcoming ?? [])],
+    initialEntries: [...new Map([...initialEntries, ...initialUpcoming].map((e) => [e.id, e])).values()],
     initialMovies,
     today,
     reload: async (client) => {
-      const [day, later] = await Promise.all([
-        listEntriesByDate(client, date),
-        showUpcoming ? listUpcoming(client, today) : Promise.resolve<LogEntry[]>([]),
-      ]);
+      const [day, later] = await Promise.all([listEntriesByDate(client, date), listUpcoming(client, date)]);
       // 중요 항목이 미래 날짜에 달려 있으면 두 목록에 다 들어올 수 있어 id 로 한 번만 남긴다
       return [...new Map([...day, ...later].map((e) => [e.id, e])).values()];
     },
@@ -79,10 +85,14 @@ export function LogBoard({ date, today, initialEntries, initialUpcoming, categor
     return { important, groups: names.map((name) => ({ name, entries: rest.filter((e) => e.category === name) })) };
   }, [all, date, categories]);
 
-  const upcoming = useMemo(
-    () => (showUpcoming ? all.filter((e) => e.entry_date > today).sort(byDateThenCreated) : []),
-    [all, today, showUpcoming],
-  );
+  const upcoming = useMemo(() => {
+    const nextDate = addDays(date, 1);
+    return all
+      .filter((e) => isUpcomingOn(e, toDateString(new Date(e.created_at)), date, nextDate))
+      .sort(byDateThenCreated);
+  }, [all, date]);
+  // 오늘 일지에서는 비어 있어도 안내와 함께 보여 주고, 다른 날짜에서는 보여 줄 일정이 있을 때만 그린다.
+  const showUpcoming = upcoming.length > 0 || date === today;
 
   async function addEntry(input: {
     id: string;
@@ -168,13 +178,14 @@ export function LogBoard({ date, today, initialEntries, initialUpcoming, categor
           <h2 id="upcoming-title" className="flex items-baseline gap-2 text-title font-bold">
             다가오는 일정
             <span className="num text-label font-semibold text-text-3">{upcoming.length}건</span>
+            <span className="text-label font-normal text-text-3">이 날 등록한 일정 · 다음 날 일정</span>
           </h2>
           <EntryList
             entries={upcoming}
             generation={generation}
             showDate
             today={today}
-            emptyText="예정된 일정이 없습니다. 위 작성 칸에서 날짜를 바꿔 등록하면, 그날이 될 때까지 여기에 계속 보입니다."
+            emptyText="여기에 보일 일정이 없습니다. 위 작성 칸에서 날짜를 바꿔 등록한 일정은 등록한 날, 일정 전날, 일정 당일의 일지에 나옵니다."
             {...handlers}
           />
         </section>

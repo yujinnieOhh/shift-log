@@ -10,26 +10,25 @@ import { errorMessage } from "@/lib/errors";
 
 /**
  * 일지 페이지. 주소의 ?date=YYYY-MM-DD 로 날짜를 정하고, 없거나 잘못된 값이면 오늘(KST).
- * 서버에서 그 날짜의 항목, 다가오는 일정(오늘일 때만), 카테고리 목록을 읽어 LogBoard(클라이언트)에 넘긴다.
+ * 서버에서 그 날짜의 항목, 다가오는 일정, 카테고리·영화 목록을 읽어 LogBoard(클라이언트)에 넘긴다.
  */
 export default async function LogPage({ searchParams }: PageProps<"/">) {
   const params = await searchParams;
   const explicitDate = parseDateParam(params.date);
   const todayStr = today();
   const date = explicitDate ?? todayStr;
-  // 다가오는 일정은 오늘 일지를 볼 때만 함께 보여 준다.
-  const isToday = date === todayStr;
+  // 다가오는 일정은 어느 날짜에서든 읽는다(그 날 등록한 예정 일정 + 바로 다음 날 일정).
   const supabase = await createClient();
 
   let entries: LogEntry[] = [];
-  let upcoming: LogEntry[] | null = null;
+  let upcoming: LogEntry[] = [];
   let categories: Category[] = [];
   let movies: Movie[] = [];
   let loadError: string | null = null;
   try {
     [entries, upcoming, categories, movies] = await Promise.all([
       listEntriesByDate(supabase, date),
-      isToday ? listUpcoming(supabase, todayStr) : Promise.resolve(null),
+      listUpcoming(supabase, date),
       listCategories(supabase),
       listMovies(supabase),
     ]);

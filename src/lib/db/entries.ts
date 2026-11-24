@@ -1,4 +1,5 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
+import { addDays, kstDayRange } from "@/lib/date";
 import type { LogEntry, NewLogEntry } from "./types";
 
 /**
@@ -25,14 +26,24 @@ export async function listEntriesByDate(
 }
 
 /**
- * 다가오는 일정: 기준일(보통 오늘)보다 뒤 날짜에 달린 항목 전부, 가까운 날짜부터.
+ * 그 날짜(date) 일지에 보여 줄 "다가오는 일정".
+ * 예정 일정(표시 날짜가 미래인 항목)은 매일 보여 주지 않고 딱 세 날의 일지에만 나온다.
+ *   1) 등록한 날    → 그날 일지의 "다가오는 일정"에
+ *   2) 일정 전날    → 그날 일지의 "다가오는 일정"에
+ *   3) 일정 당일    → 그날 일지 본문에 (이건 listEntriesByDate 가 읽는다)
+ * 여기서는 1)과 2)를 읽는다: date 보다 뒤 날짜의 항목 중, date 에 등록했거나 일정이 바로 다음 날인 것.
  * 예정 일정은 별도 테이블이 아니라 "표시 날짜가 미래인 일지 항목"이라서 같은 테이블을 조건만 바꿔 읽는다.
  */
-export async function listUpcoming(supabase: SupabaseClient, after: string): Promise<LogEntry[]> {
+export async function listUpcoming(supabase: SupabaseClient, date: string): Promise<LogEntry[]> {
+  const { from, to } = kstDayRange(date);
+  // 주소에 넣기 쉬운 표준 시각 문자열(UTC)로 바꾼다
+  const dayStart = new Date(from).toISOString();
+  const dayEnd = new Date(to).toISOString();
   const { data, error } = await supabase
     .from("log_entries")
     .select("*")
-    .gt("entry_date", after)
+    .gt("entry_date", date)
+    .or(`entry_date.eq.${addDays(date, 1)},and(created_at.gte.${dayStart},created_at.lt.${dayEnd})`)
     .order("entry_date", { ascending: true })
     .order("created_at", { ascending: true });
   if (error) throw error;
