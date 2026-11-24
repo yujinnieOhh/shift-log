@@ -6,6 +6,9 @@ export type EntryHandlers = {
   onSaveStatus?: (id: string, status: Status | null) => Promise<void>;
   onRequestDelete?: (entry: LogEntry) => void;
   onMove?: (id: string, date: string) => Promise<void>;
+  onSaveMovie?: (id: string, movieId: string | null) => Promise<void>;
+  onRequestMovie?: (currentId: string | null, onPick: (movieId: string | null) => void) => void;
+  movieNames?: Record<string, string>;
 };
 
 type Props = EntryHandlers & {

@@ -1,8 +1,9 @@
 import { createClient } from "@/lib/supabase/server";
 import { listEntriesByDate, listUpcoming } from "@/lib/db/entries";
 import { listCategories } from "@/lib/db/categories";
+import { listMovies } from "@/lib/db/movies";
 import { parseDateParam, today } from "@/lib/date";
-import type { Category, LogEntry } from "@/lib/db/types";
+import type { Category, LogEntry, Movie } from "@/lib/db/types";
 import { DateNav } from "@/components/log/DateNav";
 import { LogBoard } from "@/components/log/LogBoard";
 
@@ -22,12 +23,14 @@ export default async function LogPage({ searchParams }: PageProps<"/">) {
   let entries: LogEntry[] = [];
   let upcoming: LogEntry[] | null = null;
   let categories: Category[] = [];
+  let movies: Movie[] = [];
   let loadError: string | null = null;
   try {
-    [entries, upcoming, categories] = await Promise.all([
+    [entries, upcoming, categories, movies] = await Promise.all([
       listEntriesByDate(supabase, date),
       isToday ? listUpcoming(supabase, todayStr) : Promise.resolve(null),
       listCategories(supabase),
+      listMovies(supabase),
     ]);
   } catch (e) {
     loadError = e instanceof Error ? e.message : String(e);
@@ -50,6 +53,7 @@ export default async function LogPage({ searchParams }: PageProps<"/">) {
           initialEntries={entries}
           initialUpcoming={upcoming}
           categories={categories}
+          initialMovies={movies}
         />
       )}
     </main>

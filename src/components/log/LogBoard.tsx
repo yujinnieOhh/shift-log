@@ -3,8 +3,10 @@
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { createClient } from "@/lib/supabase/client";
 import { createEntry, deleteEntry, listEntriesByDate, listUpcoming, updateEntry } from "@/lib/db/entries";
-import type { Category, LogEntry, Status } from "@/lib/db/types";
+import { createMovie } from "@/lib/db/movies";
+import type { Category, LogEntry, Movie, Status } from "@/lib/db/types";
 import { ConfirmDialog } from "@/components/ConfirmDialog";
+import { MoviePicker } from "@/components/movie/MoviePicker";
 import { Composer } from "./Composer";
 import { EntryList } from "./EntryList";
 
@@ -17,6 +19,8 @@ type Props = {
   /** 다가오는 일정(오늘보다 뒤 날짜의 항목). 오늘 일지를 볼 때만 내려온다. 그 외에는 null. */
   initialUpcoming: LogEntry[] | null;
   categories: Category[];
+  /** 영화 목록(상영 중 + 종영). 영화 태그 선택에 쓴다. */
+  initialMovies: Movie[];
 };
 
 const byCreated = (a: LogEntry, b: LogEntry) => a.created_at.localeCompare(b.created_at);
@@ -34,7 +38,8 @@ function sameEntries(a: LogEntry[], b: LogEntry[]) {
       x.content === y.content &&
       x.status === y.status &&
       x.category === y.category &&
-      x.entry_date === y.entry_date
+      x.entry_date === y.entry_date &&
+      x.movie_id === y.movie_id
     );
   });
 }
@@ -53,7 +58,7 @@ const readHashId = () => (window.location.hash.startsWith("#e-") ? window.locati
  * 화면의 두 목록은 그 한 목록을 날짜 조건으로 걸러 보여 주는 것뿐이다.
  * → 같은 항목이 두 군데 복제되지 않으므로, 날짜를 옮기거나 내용을 고치면 양쪽이 저절로 맞는다.
  */
-export function LogBoard({ date, today, initialEntries, initialUpcoming, categories }: Props) {
+export function LogBoard({ date, today, initialEntries, initialUpcoming, categories, initialMovies }: Props) {
   const supabase = useMemo(() => createClient(), []);
   const showUpcoming = initialUpcoming !== null;
   const highlightId = useSyncExternalStore(subscribeHash, readHashId, () => null);
@@ -61,6 +66,13 @@ export function LogBoard({ date, today, initialEntries, initialUpcoming, categor
   const [all, setAll] = useState<LogEntry[]>(() => [...initialEntries, ...(initialUpcoming ?? [])]);
   // 목록을 서버 값으로 통째로 갈아 끼울 때 올린다 → 각 줄을 새로 만들어 줄 안의 입력값도 새 값으로 맞춘다.
   const [generation, setGeneration] = useState(0);
+
+  // 영화 목록과 "영화 선택 창" 상태. 창은 화면에 하나만 두고, 작성 칸과 각 줄이 같이 쓴다.
+  const [movies, setMovies] = useState(initialMovies);
+  const movieNames = useMemo(() => Object.fromEntries(movies.map((m) => [m.id, m.name])), [movies]);
+  const [picker, setPicker] = useState<{ currentId: string | null; onPick: (movieId: string | null) => void } | null>(
+    null,
+  );
 
   const [deleting, setDeleting] = useState<LogEntry | null>(null);
   const [deleteBusy, setDeleteBusy] = useState(false);
@@ -106,12 +118,19 @@ export function LogBoard({ date, today, initialEntries, initialUpcoming, categor
     setAll((prev) => prev.map((e) => (e.id === id ? { ...e, ...fields } : e)));
   }
 
-  async function addEntry(input: { id: string; category: string; content: string; entryDate: string }) {
+  async function addEntry(input: {
+    id: string;
+    category: string;
+    content: string;
+    entryDate: string;
+    movieId: string | null;
+  }) {
     const saved = await createEntry(supabase, {
       id: input.id,
       category: input.category,
       content: input.content,
       entry_date: input.entryDate,
+      movie_id: input.movieId,
     });
     // 재시도로 같은 id 가 두 번 돌아와도 목록에는 한 줄만 남긴다.
     setAll((prev) => [...prev.filter((e) => e.id !== saved.id), saved]);
@@ -134,6 +153,24 @@ export function LogBoard({ date, today, initialEntries, initialUpcoming, categor
     patch(id, { entry_date: saved.entry_date, updated_at: saved.updated_at });
   }
 
+  async function saveMovie(id: string, movieId: string | null) {
+    const saved = await updateEntry(supabase, id, { movie_id: movieId });
+    patch(id, { movie_id: saved.movie_id, updated_at: saved.updated_at });
+  }
+
+  /** 새 영화를 추가하고 목록에 넣는다. 이미 있는 영화면 그 영화를 그대로 돌려받는다. */
+  async function addMovie(name: string) {
+    const movie = await createMovie(supabase, name);
+    setMovies((prev) =>
+      prev.some((m) => m.id === movie.id) ? prev : [...prev, movie].sort((a, b) => a.name.localeCompare(b.name, "ko")),
+    );
+    return movie;
+  }
+
+  function requestMovie(currentId: string | null, onPick: (movieId: string | null) => void) {
+    setPicker({ currentId, onPick });
+  }
+
   async function confirmDelete() {
     if (!deleting) return;
     setDeleteBusy(true);
@@ -153,6 +190,9 @@ export function LogBoard({ date, today, initialEntries, initialUpcoming, categor
     onSaveContent: saveContent,
     onSaveStatus: saveStatus,
     onMove: moveEntry,
+    onSaveMovie: saveMovie,
+    onRequestMovie: requestMovie,
+    movieNames,
     onRequestDelete: (entry: LogEntry) => {
       setDeleteError(null);
       setDeleting(entry);
@@ -161,7 +201,14 @@ export function LogBoard({ date, today, initialEntries, initialUpcoming, categor
 
   return (
     <div className="flex flex-col gap-4">
-      <Composer date={date} today={today} categories={categories} onSubmit={addEntry} />
+      <Composer
+        date={date}
+        today={today}
+        categories={categories}
+        onSubmit={addEntry}
+        movieNames={movieNames}
+        onRequestMovie={requestMovie}
+      />
 
       <EntryList entries={dayEntries} generation={generation} today={today} highlightId={highlightId} {...handlers} />
 
@@ -181,6 +228,18 @@ export function LogBoard({ date, today, initialEntries, initialUpcoming, categor
           />
         </section>
       )}
+
+      <MoviePicker
+        open={picker !== null}
+        movies={movies}
+        currentId={picker?.currentId ?? null}
+        onPick={(movieId) => {
+          picker?.onPick(movieId);
+          setPicker(null);
+        }}
+        onCreate={addMovie}
+        onClose={() => setPicker(null)}
+      />
 
       <ConfirmDialog
         open={deleting !== null}

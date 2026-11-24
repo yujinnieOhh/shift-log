@@ -5,6 +5,7 @@ import { useEffect, useRef, useState } from "react";
 import type { LogEntry, Status } from "@/lib/db/types";
 import { entryHref, formatChangedAt, formatShortDate, relativeDayLabel, toDateTimeString } from "@/lib/date";
 import { CalendarIcon, DatePickerButton } from "@/components/DatePickerButton";
+import { FilmIcon } from "@/components/movie/MoviePicker";
 import { useAutosave, type SaveState } from "@/lib/useAutosave";
 import { SaveError, SaveIndicator } from "./SaveIndicator";
 import { StatusChip } from "./StatusChip";
@@ -20,6 +21,12 @@ type Props = {
   onRequestDelete?: (entry: LogEntry) => void;
   /** 다른 날짜 일지로 옮기기. 실패하면 throw. 넘기지 않으면 옮기기 버튼이 없다. */
   onMove?: (id: string, date: string) => Promise<void>;
+  /** 영화 태그 저장(null = 태그 떼기). 실패하면 throw. */
+  onSaveMovie?: (id: string, movieId: string | null) => Promise<void>;
+  /** 영화 선택 창을 열어 달라고 요청한다. 넘기지 않으면 영화 태그는 이름만 보여 준다. */
+  onRequestMovie?: (currentId: string | null, onPick: (movieId: string | null) => void) => void;
+  /** 영화 id → 이름 */
+  movieNames?: Record<string, string>;
   /** true 면 맨 앞에 작성 시각 대신 "이 항목이 달린 날짜"를 보여 준다 (다가오는 일정 목록용). */
   showDate?: boolean;
   /** 오늘 날짜(KST). "3일 후" 같은 표시와 날짜 링크에 쓴다. */
@@ -43,6 +50,9 @@ export function EntryRow({
   onSaveStatus,
   onRequestDelete,
   onMove,
+  onSaveMovie,
+  onRequestMovie,
+  movieNames,
   showDate = false,
   today,
   highlighted = false,
@@ -73,8 +83,21 @@ export function EntryRow({
     await onMove?.(entry.id, value);
   }, 0);
 
+  // 영화 태그도 같은 저장 규칙. "태그 없음"은 빈 문자열로 주고받는다.
+  const [movieId, setMovieId] = useState<string | null>(entry.movie_id);
+  const movieSave = useAutosave(async (value) => {
+    await onSaveMovie?.(entry.id, value || null);
+  }, 0);
+  const movieName = movieId ? movieNames?.[movieId] : undefined;
+
+  function pickMovie(next: string | null) {
+    if (next === movieId) return;
+    setMovieId(next);
+    movieSave.change(next ?? "");
+  }
+
   const done = status === "done";
-  const saveState = worst(worst(content.state, statusSave.state), moveSave.state);
+  const saveState = worst(worst(worst(content.state, statusSave.state), moveSave.state), movieSave.state);
   // 저장이 끝난 상태에 대해서만 시각을 보여 준다(누른 직후에는 아직 서버 시각이 없다).
   const changedAt =
     status && entry.status === status && entry.status_changed_at
@@ -119,6 +142,7 @@ export function EntryRow({
     void content.flush();
     void statusSave.flush();
     void moveSave.flush();
+    void movieSave.flush();
   }
 
   return (
@@ -150,6 +174,24 @@ export function EntryRow({
         <span className="shrink-0 rounded-sm border border-border-strong px-1.5 text-label font-semibold text-text-2">
           {entry.category}
         </span>
+
+        {movieName &&
+          (onRequestMovie ? (
+            <button
+              type="button"
+              onClick={() => onRequestMovie(movieId, pickMovie)}
+              title="영화 태그 바꾸기"
+              className="inline-flex shrink-0 items-center gap-1 self-center rounded-sm bg-ink px-1.5 py-0.5 text-label font-semibold text-on-ink hover:bg-ink-hover"
+            >
+              <FilmIcon size={12} />
+              {movieName}
+            </button>
+          ) : (
+            <span className="inline-flex shrink-0 items-center gap-1 self-center rounded-sm bg-ink px-1.5 py-0.5 text-label font-semibold text-on-ink">
+              <FilmIcon size={12} />
+              {movieName}
+            </span>
+          ))}
 
         {onSaveContent ? (
           <textarea
@@ -193,6 +235,18 @@ export function EntryRow({
           <StatusPicker value={status} onChange={handleStatus} />
         ) : (
           status && <StatusChip status={status} />
+        )}
+
+        {onRequestMovie && !movieName && (
+          <button
+            type="button"
+            onClick={() => onRequestMovie(movieId, pickMovie)}
+            aria-label={`${entry.category} 항목에 영화 태그 달기`}
+            title="영화 태그 달기"
+            className="inline-flex h-6 w-6 shrink-0 items-center justify-center self-center rounded-sm text-text-3 hover:bg-surface-2 hover:text-text"
+          >
+            <FilmIcon />
+          </button>
         )}
 
         {onMove && (

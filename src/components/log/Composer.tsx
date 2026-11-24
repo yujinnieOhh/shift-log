@@ -5,6 +5,7 @@ import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import type { Category } from "@/lib/db/types";
 import { formatShortDate, logHref, parseDateParam, relativeDayLabel } from "@/lib/date";
 import { CalendarIcon, DatePickerButton } from "@/components/DatePickerButton";
+import { FilmIcon } from "@/components/movie/MoviePicker";
 
 type Props = {
   /** 지금 보고 있는 일지의 날짜. 새 항목의 기본 저장 날짜이고, 쓰다 만 내용도 이 날짜별로 보관한다. */
@@ -13,14 +14,30 @@ type Props = {
   today: string;
   categories: Category[];
   /** 저장을 실제로 수행한다. 실패하면 throw. 성공해야 입력창이 비워진다. */
-  onSubmit: (input: { id: string; category: string; content: string; entryDate: string }) => Promise<void>;
+  onSubmit: (input: {
+    id: string;
+    category: string;
+    content: string;
+    entryDate: string;
+    movieId: string | null;
+  }) => Promise<void>;
+  /** 영화 id → 이름 */
+  movieNames: Record<string, string>;
+  /** 영화 선택 창을 열어 달라고 요청한다. 고르면 onPick 이 불린다(null = 태그 없음). */
+  onRequestMovie: (currentId: string | null, onPick: (movieId: string | null) => void) => void;
 };
 
 const CUSTOM = "__custom__";
 
 /** 쓰다 만 새 항목. 저장(Enter) 전에 새로고침·탭 닫힘이 있어도 남도록 브라우저에 임시 보관한다. */
-type Draft = { selected: string | null; custom: string; content: string; target: string | null };
-const EMPTY: Draft = { selected: null, custom: "", content: "", target: null };
+type Draft = {
+  selected: string | null;
+  custom: string;
+  content: string;
+  target: string | null;
+  movieId: string | null;
+};
+const EMPTY: Draft = { selected: null, custom: "", content: "", target: null, movieId: null };
 const draftKey = (date: string) => `shiftlog:draft:${date}`;
 
 function readDraft(date: string): Draft {
@@ -33,6 +50,7 @@ function readDraft(date: string): Draft {
       custom: typeof d.custom === "string" ? d.custom : "",
       content: typeof d.content === "string" ? d.content : "",
       target: parseDateParam(d.target ?? undefined),
+      movieId: typeof d.movieId === "string" ? d.movieId : null,
     };
   } catch {
     return EMPTY; // 저장소를 못 쓰는 환경(시크릿 창 등)에서도 화면은 정상 동작
@@ -41,7 +59,9 @@ function readDraft(date: string): Draft {
 
 function writeDraft(date: string, draft: Draft) {
   try {
-    if (!draft.content && !draft.custom && !draft.selected && !draft.target) localStorage.removeItem(draftKey(date));
+    if (!draft.content && !draft.custom && !draft.selected && !draft.target && !draft.movieId) {
+      localStorage.removeItem(draftKey(date));
+    }
     else localStorage.setItem(draftKey(date), JSON.stringify(draft));
   } catch {
     /* 임시 보관은 편의 기능이라 실패해도 무시 */
@@ -71,6 +91,8 @@ function ComposerForm({
   today,
   categories,
   onSubmit,
+  movieNames,
+  onRequestMovie,
   initial,
   persist,
 }: Props & { initial: Draft; persist: boolean }) {
@@ -79,6 +101,10 @@ function ComposerForm({
   const [content, setContent] = useState(initial.content);
   // 저장할 날짜. 기본은 지금 보고 있는 일지 날짜이고, 달력으로 다른 날(주로 미래 = 예정 일정)을 고를 수 있다.
   const [target, setTarget] = useState(initial.target ?? date);
+  // 영화 태그(선택 사항). 보관해 둔 id 의 영화가 그 사이 지워졌으면 태그 없음으로 본다.
+  const [movieId, setMovieId] = useState<string | null>(
+    initial.movieId && movieNames[initial.movieId] ? initial.movieId : null,
+  );
   const [saving, setSaving] = useState(false);
   const [message, setMessage] = useState<string | null>(null);
   // 다른 날짜로 저장했을 때의 안내 ("11/25 (수) 일지에 저장했습니다")
@@ -94,8 +120,8 @@ function ComposerForm({
   // 서버가 그린 첫 화면(persist=false)은 보관 값을 아직 읽지 않은 빈 상태라, 여기서 쓰면 보관 값을 지워 버린다.
   useEffect(() => {
     if (!persist) return;
-    writeDraft(date, { selected, custom, content, target: target === date ? null : target });
-  }, [persist, date, selected, custom, content, target]);
+    writeDraft(date, { selected, custom, content, target: target === date ? null : target, movieId });
+  }, [persist, date, selected, custom, content, target, movieId]);
 
   const category = selected === CUSTOM ? custom.trim() : selected;
 
@@ -127,13 +153,15 @@ function ComposerForm({
     setSaving(true);
     setMessage(null);
     try {
-      await onSubmit({ id: pendingId.current, category, content: text, entryDate: target });
+      await onSubmit({ id: pendingId.current, category, content: text, entryDate: target, movieId });
       pendingId.current = null;
       setContent("");
       // 다른 날짜로 보낸 항목은 지금 보는 목록에 안 나타날 수 있으니 어디로 갔는지 알려 준다.
       setSavedElsewhere(target === date ? null : target);
       // 다음 항목이 실수로 같은 미래 날짜에 들어가지 않도록 저장 날짜는 원래대로 돌린다.
       setTarget(date);
+      // 영화 태그도 항목마다 따로 고르게 비운다(다음 항목에 실수로 붙지 않게).
+      setMovieId(null);
     } catch {
       // 입력한 내용은 그대로 둔다. 다시 Enter 를 누르면 같은 id 로 재시도된다.
       setMessage("저장하지 못했습니다. 내용은 그대로 있습니다. 인터넷 연결을 확인하고 다시 시도해 주세요.");
@@ -245,6 +273,31 @@ function ComposerForm({
             </span>
           )}
         </DatePickerButton>
+        <span className="inline-flex items-center">
+          <button
+            type="button"
+            onClick={() => onRequestMovie(movieId, setMovieId)}
+            className={`inline-flex h-7 items-center gap-1.5 border px-2 font-semibold ${
+              movieId
+                ? "rounded-l-md border-ink bg-ink text-on-ink"
+                : "rounded-md border-border-strong bg-surface text-text-2 hover:bg-surface-2"
+            }`}
+          >
+            <FilmIcon />
+            {movieId ? movieNames[movieId] : "영화 태그"}
+          </button>
+          {movieId && (
+            <button
+              type="button"
+              onClick={() => setMovieId(null)}
+              aria-label="영화 태그 떼기"
+              title="영화 태그 떼기"
+              className="inline-flex h-7 items-center rounded-r-md border border-l-0 border-ink px-1.5 text-text-2 hover:bg-surface-2"
+            >
+              ×
+            </button>
+          )}
+        </span>
         {target === date ? (
           <span className="text-text-3">미래 일정은 날짜를 바꿔 등록하세요</span>
         ) : (
