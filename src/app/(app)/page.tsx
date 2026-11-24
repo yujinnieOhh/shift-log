@@ -1,10 +1,12 @@
 import { createClient } from "@/lib/supabase/server";
 import { listEntriesByDate, listUpcoming } from "@/lib/db/entries";
 import { listCategories } from "@/lib/db/categories";
+import { getDayNote } from "@/lib/db/dayNotes";
 import { listMovies } from "@/lib/db/movies";
 import { parseDateParam, today } from "@/lib/date";
 import type { Category, LogEntry, Movie } from "@/lib/db/types";
 import { DateNav } from "@/components/log/DateNav";
+import { DayNote } from "@/components/log/DayNote";
 import { LogBoard } from "@/components/log/LogBoard";
 import { errorMessage } from "@/lib/errors";
 
@@ -24,13 +26,16 @@ export default async function LogPage({ searchParams }: PageProps<"/">) {
   let upcoming: LogEntry[] = [];
   let categories: Category[] = [];
   let movies: Movie[] = [];
+  // 날짜별 "기본 정보". undefined = 그 기능의 테이블이 아직 없음(이때는 칸을 숨긴다), null = 저장한 적 없음.
+  let dayNote: Awaited<ReturnType<typeof getDayNote>> | undefined;
   let loadError: string | null = null;
   try {
-    [entries, upcoming, categories, movies] = await Promise.all([
+    [entries, upcoming, categories, movies, dayNote] = await Promise.all([
       listEntriesByDate(supabase, date),
       listUpcoming(supabase, date),
       listCategories(supabase),
       listMovies(supabase),
+      getDayNote(supabase, date).catch(() => undefined),
     ]);
   } catch (e) {
     loadError = errorMessage(e);
@@ -40,6 +45,9 @@ export default async function LogPage({ searchParams }: PageProps<"/">) {
     <main className="mx-auto flex w-full max-w-3xl flex-col gap-5 px-6 py-8">
       <DateNav date={date} followsToday={explicitDate === null} />
 
+      {/* key: 날짜가 바뀌면 그 날짜의 내용으로 새로 만든다. 아래 LogBoard 와 형제라서 key 가 겹치지 않게 접두어를 붙인다. */}
+      {!loadError && dayNote !== undefined && <DayNote key={`note-${date}`} date={date} initialContent={dayNote?.content ?? null} />}
+
       {loadError ? (
         <p role="alert" className="rounded-md border border-need-bd bg-need-bg px-3 py-2 text-need-t">
           일지를 불러오지 못했습니다. 새로고침해 주세요. ({loadError})
@@ -47,7 +55,7 @@ export default async function LogPage({ searchParams }: PageProps<"/">) {
       ) : (
         // key=date: 날짜가 바뀌면 LogBoard 를 새로 만들어 이전 날짜의 state 가 섞이지 않게 한다.
         <LogBoard
-          key={date}
+          key={`board-${date}`}
           date={date}
           today={todayStr}
           initialEntries={entries}
