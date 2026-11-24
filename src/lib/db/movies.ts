@@ -34,3 +34,48 @@ export async function createMovie(supabase: SupabaseClient, rawName: string): Pr
   }
   throw error;
 }
+
+/** 영화 한 편. 없으면 null. */
+export async function getMovie(supabase: SupabaseClient, id: string): Promise<Movie | null> {
+  const { data, error } = await supabase.from("movies").select("*").eq("id", id).maybeSingle();
+  if (error) throw error;
+  return data as Movie | null;
+}
+
+/** 상영 중 ↔ 종영 바꾸기. 종영해도 영화와 그 기록은 지워지지 않고 목록에서 접힐 뿐이다. */
+export async function setMovieActive(supabase: SupabaseClient, id: string, isActive: boolean): Promise<Movie> {
+  const { data, error } = await supabase.from("movies").update({ is_active: isActive }).eq("id", id).select().single();
+  if (error) throw error;
+  return data as Movie;
+}
+
+export type MovieStats = {
+  /** 이 영화 태그가 달린 항목 수 */
+  total: number;
+  /** 그중 아직 "필요" 상태인 항목 수 (미해결) */
+  need: number;
+  /** 가장 최근 항목의 날짜 "YYYY-MM-DD" */
+  lastDate: string | null;
+};
+
+/**
+ * 영화별 기록 수·미해결 수.
+ * 영화 태그가 달린 항목의 (영화, 상태, 날짜)만 가져와 앱에서 센다.
+ * 별도 집계 테이블을 두지 않으므로 항목의 상태를 바꾸면 이 숫자도 항상 그대로 따라온다.
+ */
+export async function listMovieStats(supabase: SupabaseClient): Promise<Record<string, MovieStats>> {
+  const { data, error } = await supabase
+    .from("log_entries")
+    .select("movie_id, status, entry_date")
+    .not("movie_id", "is", null);
+  if (error) throw error;
+
+  const stats: Record<string, MovieStats> = {};
+  for (const row of data as { movie_id: string; status: string | null; entry_date: string }[]) {
+    const s = (stats[row.movie_id] ??= { total: 0, need: 0, lastDate: null });
+    s.total += 1;
+    if (row.status === "need") s.need += 1;
+    if (!s.lastDate || row.entry_date > s.lastDate) s.lastDate = row.entry_date;
+  }
+  return stats;
+}

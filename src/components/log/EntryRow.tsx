@@ -31,6 +31,8 @@ type Props = {
   showDate?: boolean;
   /** 오늘 날짜(KST). "3일 후" 같은 표시와 날짜 링크에 쓴다. */
   today?: string;
+  /** true 면 영화 칩을 숨긴다 (영화 모아보기 화면에서는 모든 줄이 같은 영화라 필요 없다). */
+  hideMovie?: boolean;
   /** 검색 결과 등에서 이 줄을 찾아온 경우: 화면 가운데로 스크롤하고 테두리로 강조한다. */
   highlighted?: boolean;
 };
@@ -56,6 +58,7 @@ export function EntryRow({
   showDate = false,
   today,
   highlighted = false,
+  hideMovie = false,
 }: Props) {
   const rowRef = useRef<HTMLLIElement>(null);
   useEffect(() => {
@@ -175,23 +178,16 @@ export function EntryRow({
           {entry.category}
         </span>
 
-        {movieName &&
-          (onRequestMovie ? (
-            <button
-              type="button"
-              onClick={() => onRequestMovie(movieId, pickMovie)}
-              title="영화 태그 바꾸기"
-              className="inline-flex shrink-0 items-center gap-1 self-center rounded-sm bg-ink px-1.5 py-0.5 text-label font-semibold text-on-ink hover:bg-ink-hover"
-            >
-              <FilmIcon size={12} />
-              {movieName}
-            </button>
-          ) : (
-            <span className="inline-flex shrink-0 items-center gap-1 self-center rounded-sm bg-ink px-1.5 py-0.5 text-label font-semibold text-on-ink">
-              <FilmIcon size={12} />
-              {movieName}
-            </span>
-          ))}
+        {movieName && movieId && !hideMovie && (
+          <Link
+            href={`/movies/${movieId}`}
+            title={`${movieName} 기록 모아보기`}
+            className="inline-flex shrink-0 items-center gap-1 self-center rounded-sm bg-ink px-1.5 py-0.5 text-label font-semibold text-on-ink hover:bg-ink-hover"
+          >
+            <FilmIcon size={12} />
+            {movieName}
+          </Link>
+        )}
 
         {onSaveContent ? (
           <textarea
@@ -237,12 +233,12 @@ export function EntryRow({
           status && <StatusChip status={status} />
         )}
 
-        {onRequestMovie && !movieName && (
+        {onRequestMovie && (
           <button
             type="button"
             onClick={() => onRequestMovie(movieId, pickMovie)}
-            aria-label={`${entry.category} 항목에 영화 태그 달기`}
-            title="영화 태그 달기"
+            aria-label={`${entry.category} 항목 영화 태그 ${movieName ? "바꾸기" : "달기"}`}
+            title={movieName ? "영화 태그 바꾸기" : "영화 태그 달기"}
             className="inline-flex h-6 w-6 shrink-0 items-center justify-center self-center rounded-sm text-text-3 hover:bg-surface-2 hover:text-text"
           >
             <FilmIcon />

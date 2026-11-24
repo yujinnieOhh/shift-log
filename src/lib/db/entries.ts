@@ -78,6 +78,21 @@ export async function deleteEntry(supabase: SupabaseClient, id: string): Promise
   if (error) throw error;
 }
 
+/**
+ * 영화별 모아보기: 그 영화 태그가 달린 항목을 날짜순(오래된 것부터)으로.
+ * "25일 확인필요 → 26일 확인완료" 같은 흐름이 위에서 아래로 읽힌다.
+ */
+export async function listEntriesByMovie(supabase: SupabaseClient, movieId: string): Promise<LogEntry[]> {
+  const { data, error } = await supabase
+    .from("log_entries")
+    .select("*")
+    .eq("movie_id", movieId)
+    .order("entry_date", { ascending: true })
+    .order("created_at", { ascending: true });
+  if (error) throw error;
+  return data as LogEntry[];
+}
+
 /** 검색 결과로 한 번에 가져오는 최대 건수 */
 export const SEARCH_LIMIT = 200;
 
