@@ -42,13 +42,13 @@ function subscribeMinute(onChange: () => void) {
   return () => clearInterval(timer);
 }
 
-/** 한 번에 보여 주는 줄 수 (지금 시간대와 그 위아래 한 줄씩) */
-const VISIBLE_ROWS = 3;
+/** 한 번에 보여 주는 줄 수 (지금 시간대와 그 위아래 두 줄씩) */
+const VISIBLE_ROWS = 5;
 /** 다른 시간대를 보고 있다가 이만큼 손을 대지 않으면 지금 시간대로 돌아간다 */
 const RETURN_AFTER_MS = 60_000;
 
 /**
- * 온도 기록 표. 행 = 시간대(08~23시), 열 = 1~7관. 한 번에 세 줄만 보이고 나머지는 표 안에서 스크롤한다.
+ * 온도 기록 표. 행 = 시간대(07~23시), 열 = 1~7관. 한 번에 다섯 줄만 보이고 나머지는 표 안에서 스크롤한다.
  * 화면의 표 모양이 곧 데이터 모양이다: (날짜 · 시각 · 관) 한 칸이 DB 의 한 행.
  */
 export function TemperatureGrid({ date, isToday, initialRecords, baseline, initialSkipped, onLatestChange }: Props) {
@@ -184,19 +184,19 @@ export function TemperatureGrid({ date, isToday, initialRecords, baseline, initi
       (h) => !skipped.has(h) && SCREENS.some((s) => !cells[cellKey(h, s)] && prefillFor(h, s) !== null),
     ) ?? null;
 
-  // ───────── 보이는 구간: 세 줄만 보여 주고 나머지는 표 안에서 스크롤 ─────────
+  // ───────── 보이는 구간: 다섯 줄만 보여 주고 나머지는 표 안에서 스크롤 ─────────
   // "기록 안 함" 시간대는 표에서 빼고(표 아래에 따로 모아 둔다), 남은 시간대만으로 줄을 센다.
   const activeHours = HOURS.filter((h) => !skipped.has(h));
   const skippedHours = HOURS.filter((h) => skipped.has(h));
 
-  // 맨 위에 올 줄. 오늘이면 지금 시간대가 가운데 오도록 그 윗줄부터 시작한다.
-  // 위나 아래에 줄이 모자라면(첫 시간대·마지막 시간대) 지금을 포함한 세 줄이 보이게 당긴다.
-  // 지금이 표에 없는 시각(기록 안 함, 08시 전, 23시 뒤)이면 그다음으로 가까운 시간대를 기준으로 삼는다.
+  // 맨 위에 올 줄. 오늘이면 지금 시간대가 가운데 오도록 그 두 줄 위부터 시작한다.
+  // 위나 아래에 줄이 모자라면(첫 시간대·마지막 시간대 근처) 지금을 포함한 다섯 줄이 보이게 당긴다.
+  // 지금이 표에 없는 시각(기록 안 함, 07시 전, 23시 뒤)이면 그다음으로 가까운 시간대를 기준으로 삼는다.
   const startIndex = (() => {
     if (!isToday || activeHours.length <= VISIBLE_ROWS) return 0;
     let center = activeHours.findIndex((h) => h >= currentHour);
     if (center === -1) center = activeHours.length - 1;
-    return Math.max(0, Math.min(center - 1, activeHours.length - VISIBLE_ROWS));
+    return Math.max(0, Math.min(center - Math.floor(VISIBLE_ROWS / 2), activeHours.length - VISIBLE_ROWS));
   })();
   const startHour = activeHours[startIndex] ?? null;
 
@@ -211,8 +211,8 @@ export function TemperatureGrid({ date, isToday, initialRecords, baseline, initi
     startHourRef.current = startHour;
   }, [startHour]);
 
-  // 표가 보여 줄 높이 = 제목 줄 + 세 줄. 실제 줄 높이를 재서 정확히 맞춘다.
-  // 창이 좁아 가로 스크롤바가 생기면 그 두께만큼 더해 준다(안 그러면 셋째 줄이 가려진다).
+  // 표가 보여 줄 높이 = 제목 줄 + 다섯 줄. 실제 줄 높이를 재서 정확히 맞춘다.
+  // 창이 좁아 가로 스크롤바가 생기면 그 두께만큼 더해 준다(안 그러면 마지막 줄이 가려진다).
   const [viewHeight, setViewHeight] = useState<number | null>(null);
   const activeCount = activeHours.length;
   const firstActiveHour = activeHours[0];
@@ -288,8 +288,8 @@ export function TemperatureGrid({ date, isToday, initialRecords, baseline, initi
       </div>
       <p className="-mt-1 text-label text-text-3">
         {isToday
-          ? "지금 시간대와 그 앞뒤 한 줄씩 보입니다. 다른 시간대는 표 안에서 스크롤하세요. 60초 동안 손대지 않으면 지금 시간대로 돌아옵니다."
-          : "세 줄씩 보입니다. 다른 시간대는 표 안에서 스크롤하세요."}
+          ? "지금 시간대와 그 앞뒤 두 줄씩 보입니다. 다른 시간대는 표 안에서 스크롤하세요. 60초 동안 손대지 않으면 지금 시간대로 돌아옵니다."
+          : "다섯 줄씩 보입니다. 다른 시간대는 표 안에서 스크롤하세요."}
       </p>
 
       {(failed.size > 0 || fillError) && (
@@ -309,8 +309,9 @@ export function TemperatureGrid({ date, isToday, initialRecords, baseline, initi
         onKeyDown={markActivity}
         onInput={markActivity}
         tabIndex={-1}
+        // 높이를 재기 전(첫 화면)에만 대략의 최대 높이를 두고, 잰 뒤에는 다섯 줄에 딱 맞는 높이를 쓴다
         style={viewHeight === null ? undefined : { height: viewHeight }}
-        className="scroll-always max-h-64 overflow-x-auto rounded-md border border-border"
+        className={`scroll-always overflow-x-auto rounded-md border border-border ${viewHeight === null ? "max-h-72" : ""}`}
       >
         <table className="w-full border-separate border-spacing-0 text-body">
           <thead ref={headRef}>
@@ -374,7 +375,7 @@ export function TemperatureGrid({ date, isToday, initialRecords, baseline, initi
                     </td>
                   ))}
                   <td className={`px-2 ${cellBorder}`}>
-                    {/* 한 줄 높이를 고정해야 세 줄이 정확히 보이므로 줄바꿈하지 않는다 */}
+                    {/* 한 줄 높이를 고정해야 다섯 줄이 정확히 보이므로 줄바꿈하지 않는다 */}
                     <div className="flex items-center gap-x-2 whitespace-nowrap">
                       {last && (
                         <span className="num text-meta text-text-3" title="이 시간대를 마지막으로 기록(수정)한 시각">

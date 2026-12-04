@@ -30,7 +30,7 @@ export function toTimeString(iso: string): string {
     timeZone: KST,
     hour: "2-digit",
     minute: "2-digit",
-    hour12: false,
+    hourCycle: "h23", // 24시간제 00~23 (오전/오후 없이)
   }).format(new Date(iso));
 }
 

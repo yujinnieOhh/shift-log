@@ -15,6 +15,7 @@ import { buildIntervals, byHappened, formatMinutes, lastEvent, type Interval } f
 import { logEvent } from "@/lib/db/usage";
 import { formatChangedAt, formatShortDate, kstDateTime, kstDayRange, nowTime, toDateString, toTimeString } from "@/lib/date";
 import { Modal } from "@/components/Modal";
+import { TimeInput } from "@/components/TimeInput";
 
 type Props = {
   /** 지금 보고 있는 날짜 "YYYY-MM-DD" (KST) */
@@ -232,7 +233,7 @@ export function HvacPanel({ date, today, initialDayEvents, initialBefore, latest
       return;
     }
     if (!TIME.test(pickTime)) {
-      setPickError("시각을 입력해 주세요.");
+      setPickError("시각을 24시간제로 입력해 주세요. 예: 13:05");
       return;
     }
     // 시각을 건드리지 않았으면 "지금 이 순간"(초까지)을 쓴다. 같은 분 안에 켰다 껐다 해도 순서가 뒤바뀌지 않는다.
@@ -291,7 +292,7 @@ export function HvacPanel({ date, today, initialDayEvents, initialBefore, latest
     const hasStart = form.kind === "add" || form.interval.start !== null;
     const hasEnd = form.kind === "add" ? endTime !== "" : form.interval.end !== null;
     if ((hasStart && !TIME.test(startTime)) || (hasEnd && !TIME.test(endTime))) {
-      setFormError("시각을 입력해 주세요.");
+      setFormError("시각을 24시간제로 입력해 주세요. 예: 13:05");
       return;
     }
     const startAt = hasStart ? kstDateTime(date, startTime) : null;
@@ -479,12 +480,11 @@ export function HvacPanel({ date, today, initialDayEvents, initialBefore, latest
 
                   <label className="flex items-center gap-2">
                     <span className="text-label font-semibold text-text-2">실제로 바꾼 시각</span>
-                    <input
-                      type="time"
+                    <TimeInput
                       value={pickTime}
-                      onChange={(e) => setPickTime(e.target.value)}
+                      onChange={setPickTime}
                       required
-                      className="num h-8 rounded-md border border-border-strong bg-surface px-2"
+                      className="h-8 rounded-md border bg-surface px-2"
                     />
                   </label>
                   <p className="-mt-2 text-meta text-text-3">지금 시각이 들어가 있습니다. 조금 전에 바꿨다면 그 시각으로 고치세요.</p>
@@ -610,13 +610,12 @@ export function HvacPanel({ date, today, initialDayEvents, initialBefore, latest
             {form?.kind === "edit" && !editing?.start ? (
               <span className="text-text-2">전날부터 켜져 있었습니다</span>
             ) : (
-              <input
-                type="time"
+              <TimeInput
                 value={startTime}
-                onChange={(e) => setStartTime(e.target.value)}
+                onChange={setStartTime}
                 autoFocus
                 required
-                className="num h-9 rounded-md border border-border-strong bg-surface px-2"
+                className="h-9 rounded-md border bg-surface px-2"
               />
             )}
           </label>
@@ -628,12 +627,11 @@ export function HvacPanel({ date, today, initialDayEvents, initialBefore, latest
                 {isToday ? "아직 켜져 있습니다. 끌 때는 ‘가동 관 변경’에서 체크를 빼세요." : "이 날 안에 끈 기록이 없습니다"}
               </span>
             ) : (
-              <input
-                type="time"
+              <TimeInput
                 value={endTime}
-                onChange={(e) => setEndTime(e.target.value)}
+                onChange={setEndTime}
                 required={form?.kind === "edit"}
-                className="num h-9 rounded-md border border-border-strong bg-surface px-2"
+                className="h-9 rounded-md border bg-surface px-2"
               />
             )}
           </label>

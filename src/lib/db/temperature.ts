@@ -3,8 +3,8 @@ import { kstDayRange } from "@/lib/date";
 
 /** 상영관 번호 1~7 */
 export const SCREENS = [1, 2, 3, 4, 5, 6, 7] as const;
-/** 화면에 보여 주는 기록 시간대 08~23시 (매시). 날짜별로 일부 시간대를 "기록 안 함"으로 뺄 수 있다. */
-export const HOURS = Array.from({ length: 16 }, (_, i) => i + 8);
+/** 화면에 보여 주는 기록 시간대 07~23시 (매시). 날짜별로 일부 시간대를 "기록 안 함"으로 뺄 수 있다. */
+export const HOURS = Array.from({ length: 17 }, (_, i) => i + 7);
 
 export type TemperatureRecord = {
   id: string;
