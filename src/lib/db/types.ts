@@ -16,10 +16,21 @@ export type Category = {
   created_at: string;
 };
 
+/**
+ * 영화. 상태(차주개봉·상영중·차주종영·종영)는 저장하지 않고 날짜로 계산한다 → movieStatus() (lib/db/movies.ts).
+ * (DB 에 예전 is_active 칸이 남아 있지만 화면에서는 읽지 않는다. 008 SQL 참고)
+ */
 export type Movie = {
   id: string;
   name: string;
-  is_active: boolean;
+  /** 개봉일 "YYYY-MM-DD". 오늘보다 뒤면 차주개봉. 모르면 null */
+  opens_on: string | null;
+  /** 마지막 상영일. 오늘이거나 뒤면 차주종영, 지났으면 종영. 종영 예정이 없으면 null */
+  last_day: string | null;
+  /** KDM 만료일. 영화당 하나(버전마다 다르면 가장 빠른 날). 모르면 null */
+  kdm_expires_on: string | null;
+  /** 비고 */
+  note: string;
   created_at: string;
 };
 

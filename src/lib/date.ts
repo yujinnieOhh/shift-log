@@ -67,6 +67,12 @@ export function parseDateParam(value: string | string[] | undefined): string | n
   return addDays(value, 0) === value ? value : null;
 }
 
+/** "YYYY-MM-DD" 의 요일 0(일)~6(토). */
+export function weekdayOf(dateStr: string): number {
+  const [y, m, d] = dateStr.split("-").map(Number);
+  return new Date(Date.UTC(y, m - 1, d)).getUTCDay();
+}
+
 /** 두 날짜의 차이(일). b 가 a 보다 뒤면 양수. */
 export function diffDays(a: string, b: string): number {
   const utc = (s: string) => {

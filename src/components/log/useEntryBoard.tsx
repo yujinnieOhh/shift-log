@@ -278,6 +278,7 @@ export function useEntryBoard({ initialEntries, initialMovies, today, reload, ca
       <MoviePicker
         open={picker !== null}
         movies={movies}
+        today={today}
         currentIds={picker?.currentIds ?? []}
         onPick={(movieIds) => {
           picker?.onPick(movieIds);

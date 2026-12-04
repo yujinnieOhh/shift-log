@@ -2,12 +2,14 @@
 
 import { useState } from "react";
 import type { Movie } from "@/lib/db/types";
-import { cleanMovieName, movieKey } from "@/lib/db/movies";
+import { cleanMovieName, movieKey, movieStatus } from "@/lib/db/movies";
 import { Modal } from "@/components/Modal";
 
 type Props = {
   open: boolean;
   movies: Movie[];
+  /** 오늘 (KST). 종영인지 가르는 데 쓴다 */
+  today: string;
   /** 지금 달려 있는 영화 id 목록 */
   currentIds: string[];
   /** "적용"을 눌렀을 때: 고른 영화 id 목록 (빈 배열 = 태그 없음) */
@@ -30,7 +32,7 @@ export function MoviePicker({ open, onClose, ...rest }: Props) {
   );
 }
 
-function PickerBody({ movies, currentIds, onPick, onCreate, onClose }: Omit<Props, "open">) {
+function PickerBody({ movies, today, currentIds, onPick, onCreate, onClose }: Omit<Props, "open">) {
   const [query, setQuery] = useState("");
   const [checked, setChecked] = useState<Set<string>>(() => new Set(currentIds));
   const [showEnded, setShowEnded] = useState(false);
@@ -39,8 +41,10 @@ function PickerBody({ movies, currentIds, onPick, onCreate, onClose }: Omit<Prop
 
   const key = movieKey(query);
   const matches = (m: Movie) => key === "" || movieKey(m.name).includes(key);
-  const active = movies.filter((m) => m.is_active && matches(m));
-  const ended = movies.filter((m) => !m.is_active && matches(m));
+  // 상영중·차주종영·차주개봉은 위, 종영은 접어서 아래 (개봉 전 영화에도 포스터 입고 같은 기록을 달 수 있다)
+  const isEnded = (m: Movie) => movieStatus(m, today) === "ended";
+  const active = movies.filter((m) => !isEnded(m) && matches(m));
+  const ended = movies.filter((m) => isEnded(m) && matches(m));
   // 띄어쓰기·대소문자만 다른 이름이 이미 있으면 "새로 추가" 대신 그 영화를 고르게 한다.
   const same = key ? movies.find((m) => movieKey(m.name) === key) : undefined;
   const canCreate = key !== "" && !same;
@@ -93,7 +97,7 @@ function PickerBody({ movies, currentIds, onPick, onCreate, onClose }: Omit<Prop
     </li>
   );
 
-  // 체크한 영화를 목록 순서(상영 중 먼저, 이름순)대로 돌려준다
+  // 체크한 영화를 목록 순서(이름순)대로 돌려준다
   const picked = movies.filter((m) => checked.has(m.id));
 
   return (
@@ -128,7 +132,7 @@ function PickerBody({ movies, currentIds, onPick, onCreate, onClose }: Omit<Prop
 
         {active.length > 0 && (
           <>
-            <p className="px-2 pt-1 text-label font-semibold text-text-3">상영 중</p>
+            <p className="px-2 pt-1 text-label font-semibold text-text-3">상영중 · 차주개봉</p>
             <ul>{active.map(item)}</ul>
           </>
         )}

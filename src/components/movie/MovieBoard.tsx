@@ -3,10 +3,14 @@
 import Link from "next/link";
 import { useMemo, useState } from "react";
 import { listEntriesByMovie } from "@/lib/db/entries";
-import { setMovieActive } from "@/lib/db/movies";
+import { movieStatus, updateMovie, type MovieInput } from "@/lib/db/movies";
 import type { LogEntry, Movie } from "@/lib/db/types";
+import { logEvent } from "@/lib/db/usage";
+import { errorMessage } from "@/lib/errors";
 import { EntryList } from "@/components/log/EntryList";
 import { useEntryBoard } from "@/components/log/useEntryBoard";
+import { KdmChip, MovieStatusChip } from "./MovieBadges";
+import { MovieForm } from "./MovieForm";
 
 type Props = {
   movie: Movie;
@@ -20,6 +24,8 @@ const byDateThenCreated = (a: LogEntry, b: LogEntry) =>
 
 /**
  * 영화별 모아보기. 이 영화 태그가 달린 일지 항목을 날짜순으로 보여 준다.
+ *
+ * 상태(차주개봉·상영중·차주종영·종영)·KDM 만료일·비고는 여기서도 고칠 수 있다(이름은 관리 화면에서만).
  *
  * 영화 메모를 따로 저장하지 않는다. 여기 보이는 줄은 일지에 있는 바로 그 항목이고,
  * 일지 화면과 같은 처리(useEntryBoard)를 쓰므로 여기서 상태·내용을 바꾸면 일지에서도 바뀐 것으로 보인다.
@@ -36,21 +42,26 @@ export function MovieBoard({ movie, initialEntries, initialMovies, today }: Prop
   const entries = useMemo(() => all.filter((e) => e.movie_ids.includes(movie.id)).sort(byDateThenCreated), [all, movie.id]);
   const needCount = entries.filter((e) => e.status === "need").length;
 
-  const [active, setActive] = useState(movie.is_active);
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const [info, setInfo] = useState(movie);
+  const [editing, setEditing] = useState(false);
+  const ended = movieStatus(info, today) === "ended";
 
-  async function toggleActive() {
-    if (busy) return;
-    setBusy(true);
-    setError(null);
+  async function save(input: MovieInput) {
+    // 이름은 여기서 고치지 않는다(폼에서도 숨김). 날짜·KDM·비고만 보낸다.
+    const patch = {
+      opens_on: input.opens_on,
+      last_day: input.last_day,
+      kdm_expires_on: input.kdm_expires_on,
+      note: input.note,
+    };
     try {
-      const saved = await setMovieActive(supabase, movie.id, !active);
-      setActive(saved.is_active);
-    } catch {
-      setError("바꾸지 못했습니다. 인터넷 연결을 확인하고 다시 시도해 주세요.");
-    } finally {
-      setBusy(false);
+      const saved = await updateMovie(supabase, movie.id, patch, today);
+      setInfo(saved);
+      setEditing(false);
+      logEvent(supabase, "movie_change", { action: "update", status: movieStatus(saved, today), count: 1 });
+    } catch (e) {
+      logEvent(supabase, "error", { where: "movie_update", message: errorMessage(e).slice(0, 200) });
+      throw e;
     }
   }
 
@@ -63,14 +74,9 @@ export function MovieBoard({ movie, initialEntries, initialMovies, today }: Prop
       </div>
 
       <header className="flex flex-wrap items-center gap-2">
-        <h1 className="text-title font-bold">{movie.name}</h1>
-        <span
-          className={`rounded-pill px-2 py-0.5 text-label font-semibold ${
-            active ? "bg-ink text-on-ink" : "border border-border-strong text-text-2"
-          }`}
-        >
-          {active ? "상영 중" : "종영"}
-        </span>
+        <h1 className="text-title font-bold">{info.name}</h1>
+        <MovieStatusChip movie={info} today={today} />
+        <KdmChip kdm={info.kdm_expires_on} today={today} quiet={ended} />
         {needCount > 0 && (
           <span className="rounded-pill border border-need-bd bg-need-bg px-2 py-0.5 text-label font-semibold text-need-t">
             미해결 <span className="num">{needCount}</span>
@@ -80,24 +86,39 @@ export function MovieBoard({ movie, initialEntries, initialMovies, today }: Prop
           기록 <span className="num">{entries.length}</span>건
         </span>
 
-        <button
-          type="button"
-          onClick={toggleActive}
-          disabled={busy}
-          className="ml-auto h-8 rounded-md border border-border-strong bg-surface px-3 font-medium hover:bg-surface-2 disabled:opacity-50"
-        >
-          {busy ? "바꾸는 중…" : active ? "종영 처리" : "다시 상영 중으로"}
-        </button>
+        {!editing && (
+          <button
+            type="button"
+            onClick={() => setEditing(true)}
+            className="ml-auto h-8 rounded-md border border-border-strong bg-surface px-3 font-medium hover:bg-surface-2"
+          >
+            상태·KDM 고치기
+          </button>
+        )}
       </header>
 
-      {!active && (
-        <p className="text-label text-text-2">
-          종영한 영화입니다. 기록은 그대로 남아 있고, 영화 목록에서는 ‘종영’ 아래에 접혀 보입니다.
+      {info.note && (
+        <p className="text-label break-keep text-text-2">
+          <span className="font-semibold text-text">비고</span> {info.note}
         </p>
       )}
-      {error && (
-        <p role="alert" className="text-label text-need-t">
-          {error}
+
+      {editing && (
+        <div className="rounded-md border border-border bg-surface p-3 shadow-sm">
+          <MovieForm
+            initial={info}
+            today={today}
+            withName={false}
+            submitLabel="저장"
+            onSubmit={save}
+            onCancel={() => setEditing(false)}
+          />
+        </div>
+      )}
+
+      {ended && (
+        <p className="text-label text-text-2">
+          종영한 영화입니다. 기록은 그대로 남아 있고, 영화 목록에서는 ‘종영’ 아래에 접혀 보입니다.
         </p>
       )}
 

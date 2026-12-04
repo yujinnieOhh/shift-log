@@ -13,8 +13,10 @@ import {
 } from "@/lib/db/types";
 import { addDays, diffDays, toDateString } from "@/lib/date";
 import { logEvent } from "@/lib/db/usage";
+import { movieNotices } from "@/lib/db/movies";
 import { Composer } from "./Composer";
 import { EntryList } from "./EntryList";
+import { MovieNotices } from "./MovieNotices";
 import { useEntryBoard } from "./useEntryBoard";
 
 type Props = {
@@ -51,6 +53,7 @@ const readHashId = () =>
  * - 카테고리별 묶음: 그 날짜에 쓴 나머지 항목을 운영·매점… 끼리 모은 것
  * - 다가오는 일정: 이 날짜보다 뒤의 항목 중, 이 날 등록했거나 일정이 바로 다음 날인 것
  *   (예정 일정은 등록한 날 · 일정 전날 · 일정 당일, 세 날의 일지에만 나온다)
+ *   오늘 일지에서는 그 위에 영화 알림(차주종영 · 만료 7일 전부터의 KDM)도 띄운다. 지금 상태를 알리는 것이라 지난 날짜 일지에는 없다.
  * 같은 항목이 복제돼 있지 않으므로 어느 묶음에서 고치든 한 번만 저장된다.
  *
  * 수정·상태·삭제 같은 줄 단위 처리는 useEntryBoard(영화 화면과 공용)가 맡는다.
@@ -132,6 +135,8 @@ export function LogBoard({
       )
       .sort(byDateThenCreated);
   }, [all, date]);
+  // 영화 알림은 오늘 일지에서만(지금의 상영 상태·KDM 을 알리는 것이므로)
+  const notices = useMemo(() => (date === today ? movieNotices(initialMovies, today) : []), [date, today, initialMovies]);
   // 오늘 일지에서는 비어 있어도 안내와 함께 보여 주고, 다른 날짜에서는 보여 줄 일정이 있을 때만 그린다.
   const showUpcoming = upcoming.length > 0 || date === today;
 
@@ -260,20 +265,24 @@ export function LogBoard({
           >
             다가오는 일정
             <span className="num text-label font-semibold text-text-3">
-              {upcoming.length}건
+              {upcoming.length + notices.length}건
             </span>
             <span className="text-label font-normal text-text-3">
-              이 날 등록한 일정 · 다음 날 일정
+              이 날 등록한 일정 · 다음 날 일정{notices.length > 0 && " · 영화(차주종영·KDM)"}
             </span>
           </h2>
-          <EntryList
-            entries={upcoming}
-            generation={generation}
-            showDate
-            today={today}
-            emptyText="여기에 보일 일정이 없습니다. 위 작성 칸에서 날짜를 바꿔 등록한 일정은 등록한 날, 일정 전날, 일정 당일의 일지에 나옵니다."
-            {...handlers}
-          />
+          <MovieNotices notices={notices} today={today} />
+          {/* 영화 알림만 있고 일정이 없으면 "일정이 없습니다" 안내는 띄우지 않는다 */}
+          {(upcoming.length > 0 || notices.length === 0) && (
+            <EntryList
+              entries={upcoming}
+              generation={generation}
+              showDate
+              today={today}
+              emptyText="여기에 보일 일정이 없습니다. 위 작성 칸에서 날짜를 바꿔 등록한 일정은 등록한 날, 일정 전날, 일정 당일의 일지에 나옵니다."
+              {...handlers}
+            />
+          )}
         </section>
       )}
 

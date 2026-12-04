@@ -17,6 +17,7 @@
 | `hvac_change` | 냉난방 가동 관 변경 | 켠 관 수, 끈 관 수, 시각을 고쳐 넣었는지, `via: "chip"` = 관 버튼으로 바로 바꿈(없으면 "가동 관 변경" 창) |
 | `weekly_check` | 위클리 할 일 체크하기 / 풀기 | 체크했는지(`checked`), 며칠 지난 일지에서 했는지(`days_ago`, 0 = 오늘 일지) — 할 일 이름은 남기지 않는다 |
 | `weekly_task_change` | 관리 화면에서 위클리 할 일 추가 · 수정 · 삭제 | 무엇을 했는지(`action`: create / update / delete / end — end 는 지난 일지에 남기려고 지우지 않고 끝낸 것, delete 는 오늘 만든 것을 바로 지운 것), 매주인지 매달인지(`monthly`) |
+| `movie_change` | 영화 추가 · 수정 · 삭제, 여러 편 한꺼번에 바꾸기 (관리 화면 · 영화 상세) | 무엇을 했는지(`action`: create / update / delete / bulk_status / bulk_kdm), 바꾼 상태(`status`: upcoming / showing / ending / ended), 몇 편인지(`count`) — 영화 이름은 남기지 않는다 |
 | `error` | 저장 실패 등 오류 | 어디서(where), 오류 문구(200자까지) |
 
 모든 이벤트에 시각(`created_at`)과 화면 경로(`page`)가 함께 남는다.

@@ -18,6 +18,7 @@ export type UsageEvent =
   | "hvac_change" // 냉난방 가동 관 변경
   | "weekly_check" // 위클리 할 일 체크하기·풀기
   | "weekly_task_change" // 관리 화면에서 위클리 할 일 추가·수정·삭제
+  | "movie_change" // 영화 추가·수정·삭제·여러 편 한꺼번에 바꾸기(관리 화면·영화 상세)
   | "error"; // 저장 실패 등 오류
 
 /**
