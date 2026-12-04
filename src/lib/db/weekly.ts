@@ -1,4 +1,5 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
+import { addDays } from "@/lib/date";
 
 /**
  * 위클리 할 일 (supabase/006_weekly_and_categories.sql 의 weekly_tasks 와 1:1).
@@ -18,8 +19,15 @@ export type WeeklyTask = {
   created_at: string;
 };
 
-const WEEKDAY_LABEL = ["일", "월", "화", "수", "목", "금", "토"];
-const NTH_LABEL: Record<number, string> = { 1: "첫째", 2: "둘째", 3: "셋째", 4: "넷째", 5: "다섯째", [-1]: "마지막" };
+export const WEEKDAY_LABEL = ["일", "월", "화", "수", "목", "금", "토"];
+/** 화면에 요일을 늘어놓는 순서: 월 화 수 목 금 토 일 (매장 업무는 월요일부터 센다) */
+export const WEEKDAY_ORDER = [1, 2, 3, 4, 5, 6, 0];
+/** 화면에 "몇째 주"를 늘어놓는 순서 */
+export const NTH_ORDER = [1, 2, 3, 4, 5, -1];
+export const NTH_LABEL: Record<number, string> = { 1: "첫째", 2: "둘째", 3: "셋째", 4: "넷째", 5: "다섯째", [-1]: "마지막" };
+
+const byWeekday = (a: number, b: number) => WEEKDAY_ORDER.indexOf(a) - WEEKDAY_ORDER.indexOf(b);
+const byNth = (a: number, b: number) => NTH_ORDER.indexOf(a) - NTH_ORDER.indexOf(b);
 
 /**
  * 그 할 일이 날짜 X 에 해야 하는 일인지.
@@ -44,16 +52,29 @@ export function isDueOn(task: Pick<WeeklyTask, "weekdays" | "weeks_of_month" | "
 
 /**
  * 매주가 아닌 할 일의 규칙을 짧게: "둘째·넷째 수", "마지막 수".
- * 매주 하는 일은 빈 문자열(따로 적을 필요가 없다).
+ * 매주 하는 일은 빈 문자열(일지의 위클리 칸에서는 따로 적을 필요가 없다).
  */
 export function ruleLabel(task: Pick<WeeklyTask, "weekdays" | "weeks_of_month">): string {
   if (task.weeks_of_month === null) return "";
-  const nth = [...task.weeks_of_month]
-    .sort((a, b) => (a === -1 ? 9 : a) - (b === -1 ? 9 : b))
-    .map((n) => NTH_LABEL[n])
-    .join("·");
-  const days = [...task.weekdays].sort((a, b) => a - b).map((w) => WEEKDAY_LABEL[w]).join("·");
+  const nth = [...task.weeks_of_month].sort(byNth).map((n) => NTH_LABEL[n]).join("·");
+  const days = [...task.weekdays].sort(byWeekday).map((w) => WEEKDAY_LABEL[w]).join("·");
   return `${nth} ${days}`;
+}
+
+/** 규칙 전체 문장: "매주 월·목", "매달 둘째·넷째 수요일", "매일". 관리 화면에서 쓴다. */
+export function describeRule(task: Pick<WeeklyTask, "weekdays" | "weeks_of_month">): string {
+  const sorted = [...task.weekdays].sort(byWeekday);
+  if (task.weeks_of_month === null) {
+    return sorted.length === 7 ? "매일" : `매주 ${sorted.map((w) => WEEKDAY_LABEL[w]).join("·")}`;
+  }
+  const nth = [...task.weeks_of_month].sort(byNth).map((n) => NTH_LABEL[n]).join("·");
+  return `매달 ${nth} ${sorted.map((w) => `${WEEKDAY_LABEL[w]}요일`).join("·")}`;
+}
+
+/** 관리 화면 순서: 첫 요일(월→일) → 정해 둔 순서 */
+export function compareTasks(a: WeeklyTask, b: WeeklyTask): number {
+  const first = (t: WeeklyTask) => Math.min(...t.weekdays.map((w) => WEEKDAY_ORDER.indexOf(w)));
+  return first(a) - first(b) || a.sort_order - b.sort_order || a.created_at.localeCompare(b.created_at);
 }
 
 /** 위클리 할 일 전체(그만둔 것 포함, 정해진 순서대로). 몇 개 안 되므로 다 읽고 날짜 판단은 isDueOn 으로 한다. */
@@ -85,4 +106,54 @@ export async function setWeeklyCheck(supabase: SupabaseClient, taskId: string, d
         .upsert({ task_id: taskId, check_date: date }, { onConflict: "task_id,check_date", ignoreDuplicates: true })
     : await supabase.from("weekly_checks").delete().eq("task_id", taskId).eq("check_date", date);
   if (error) throw error;
+}
+
+export type WeeklyTaskInput = Pick<WeeklyTask, "title" | "weekdays" | "weeks_of_month">;
+
+/** 새 할 일. 시작일은 DB 가 KST 오늘로 채운다(그래서 지난 날짜 일지에는 나오지 않는다). */
+export async function createWeeklyTask(
+  supabase: SupabaseClient,
+  input: WeeklyTaskInput & { sort_order: number },
+): Promise<WeeklyTask> {
+  const { data, error } = await supabase.from("weekly_tasks").insert(input).select().single();
+  if (error) throw error;
+  return data as WeeklyTask;
+}
+
+/** 이름·요일·규칙 고치기. 규칙을 바꾸면 지난 날짜 일지에도 바뀐 규칙으로 보인다. */
+export async function updateWeeklyTask(supabase: SupabaseClient, id: string, input: WeeklyTaskInput): Promise<WeeklyTask> {
+  const { data, error } = await supabase.from("weekly_tasks").update(input).eq("id", id).select().single();
+  if (error) throw error;
+  return data as WeeklyTask;
+}
+
+/**
+ * 할 일 삭제. 지난 체크 기록을 지키기 위해 경우를 나눈다.
+ * - 한 번도 체크한 적 없으면: 행을 지운다(남길 기록이 없다).
+ * - 체크한 적 있으면: 지우지 않고 끝나는 날(ends_on)만 넣는다. 지난 일지에는 체크 기록과 함께 남고, 앞으로는 나오지 않는다.
+ *   끝나는 날 = 어제. 단 오늘 이미 체크했으면 오늘(오늘 일지에서 체크한 기록이 갑자기 사라지지 않게).
+ * @returns 실제로 지웠으면 "deleted", 끝나는 날만 넣었으면 "ended"
+ */
+export async function removeWeeklyTask(
+  supabase: SupabaseClient,
+  task: Pick<WeeklyTask, "id" | "starts_on">,
+  today: string,
+): Promise<"deleted" | "ended"> {
+  const { data: checks, error: readError } = await supabase
+    .from("weekly_checks")
+    .select("check_date")
+    .eq("task_id", task.id)
+    .lte("check_date", today);
+  if (readError) throw readError;
+
+  const dates = (checks as { check_date: string }[]).map((c) => c.check_date);
+  const lastDay = dates.includes(today) ? today : addDays(today, -1);
+  if (dates.length === 0 || lastDay < task.starts_on) {
+    const { error } = await supabase.from("weekly_tasks").delete().eq("id", task.id);
+    if (error) throw error;
+    return "deleted";
+  }
+  const { error } = await supabase.from("weekly_tasks").update({ ends_on: lastDay }).eq("id", task.id);
+  if (error) throw error;
+  return "ended";
 }

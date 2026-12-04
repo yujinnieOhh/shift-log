@@ -8,9 +8,10 @@ const LINKS = [
   { href: "/", label: "일지", isCurrent: (path: string) => path === "/" || path === "/search" },
   { href: "/movies", label: "영화", isCurrent: (path: string) => path.startsWith("/movies") },
   { href: "/temperature", label: "온도", isCurrent: (path: string) => path.startsWith("/temperature") },
+  { href: "/manage", label: "관리", isCurrent: (path: string) => path.startsWith("/manage") },
 ];
 
-/** 상단 메뉴: 일지 / 영화 / 온도. 지금 있는 화면은 진하게 + 밑줄로 표시한다. */
+/** 상단 메뉴: 일지 / 영화 / 온도 / 관리. 지금 있는 화면은 진하게 + 밑줄로 표시한다. */
 export function NavLinks() {
   const pathname = usePathname();
   return (
