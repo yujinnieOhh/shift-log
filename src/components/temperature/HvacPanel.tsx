@@ -439,7 +439,7 @@ export function HvacPanel({ date, today, initialDayEvents, initialBefore, latest
                       title={allChecked ? "모두 끄기" : "모두 켜기"}
                       className={`mb-0.5 flex h-8 items-center justify-center gap-1.5 rounded-md border font-semibold ${
                         allChecked
-                          ? "border-done-bd bg-done-bg text-done-t"
+                          ? "border-hvac-on-bd bg-hvac-on-bg text-hvac-on"
                           : "border-border-strong bg-surface text-text-2 hover:bg-surface-2"
                       }`}
                     >
@@ -453,7 +453,7 @@ export function HvacPanel({ date, today, initialDayEvents, initialBefore, latest
                           <label
                             key={s}
                             className={`flex h-9 cursor-pointer items-center gap-1.5 rounded-md border px-2 font-semibold ${
-                              checked ? "border-done-bd bg-done-bg text-done-t" : "border-border-strong bg-surface text-text-2"
+                              checked ? "border-hvac-on-bd bg-hvac-on-bg text-hvac-on" : "border-border-strong bg-surface text-text-2"
                             }`}
                           >
                             <input
@@ -467,7 +467,7 @@ export function HvacPanel({ date, today, initialDayEvents, initialBefore, latest
                                   return next;
                                 })
                               }
-                              className="h-4 w-4 accent-done-solid"
+                              className="h-4 w-4 accent-hvac-on"
                             />
                             {s}관
                           </label>
