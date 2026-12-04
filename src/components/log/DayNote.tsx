@@ -1,11 +1,12 @@
 "use client";
 
-import { useEffect, useMemo, useState, useSyncExternalStore } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { createClient } from "@/lib/supabase/client";
 import { DAY_NOTE_TEMPLATE, dayNoteTitle, saveDayNote } from "@/lib/db/dayNotes";
 import { logEvent } from "@/lib/db/usage";
 import { errorMessage } from "@/lib/errors";
 import { useAutosave } from "@/lib/useAutosave";
+import { useStoredOpen } from "@/lib/useStoredOpen";
 import { SaveIndicator } from "./SaveIndicator";
 
 type Props = {
@@ -14,29 +15,6 @@ type Props = {
   /** 저장돼 있는 내용. 아직 저장한 적 없는 날짜면 null (기본 문구를 보여 준다). */
   initialContent: string | null;
 };
-
-// 접힘/펼침 상태는 이 컴퓨터에만 기억한다(다른 날짜로 가도, 새로고침해도 마지막 상태 유지).
-const OPEN_KEY = "shiftlog:daynote-open";
-const listeners = new Set<() => void>();
-function subscribeOpen(onChange: () => void) {
-  listeners.add(onChange);
-  return () => listeners.delete(onChange);
-}
-function readOpen(): boolean {
-  try {
-    return localStorage.getItem(OPEN_KEY) !== "0"; // 기본은 펼침
-  } catch {
-    return true;
-  }
-}
-function writeOpen(open: boolean) {
-  try {
-    localStorage.setItem(OPEN_KEY, open ? "1" : "0");
-  } catch {
-    /* 기억하지 못해도 동작에는 문제없다 */
-  }
-  listeners.forEach((fn) => fn());
-}
 
 /**
  * 날짜별 "기본 정보" 메모. 일지 날짜와 작성 칸 사이에 있고, 눌러서 접었다 펼 수 있다.
@@ -47,7 +25,8 @@ function writeOpen(open: boolean) {
 export function DayNote({ date, initialContent }: Props) {
   const supabase = useMemo(() => createClient(), []);
   const [text, setText] = useState(initialContent ?? DAY_NOTE_TEMPLATE);
-  const open = useSyncExternalStore(subscribeOpen, readOpen, () => true);
+  // 접힘/펼침은 이 컴퓨터에만 기억한다(다른 날짜로 가도, 새로고침해도 마지막 상태 유지).
+  const [open, setOpen] = useStoredOpen("shiftlog:daynote-open");
 
   const { state, change, flush } = useAutosave(async (value) => {
     try {
@@ -60,8 +39,8 @@ export function DayNote({ date, initialContent }: Props) {
 
   // 접혀 있는 동안 저장이 실패하면 눈에 띄지 않으므로, 실패했을 때는 펼쳐서 보여 준다.
   useEffect(() => {
-    if (state === "error") writeOpen(true);
-  }, [state]);
+    if (state === "error") setOpen(true);
+  }, [state, setOpen]);
 
   const title = dayNoteTitle(text);
   const panelId = `day-note-${date}`;
@@ -71,7 +50,7 @@ export function DayNote({ date, initialContent }: Props) {
       <div className="flex items-center gap-2 px-3 py-2">
         <button
           type="button"
-          onClick={() => writeOpen(!open)}
+          onClick={() => setOpen(!open)}
           aria-expanded={open}
           aria-controls={panelId}
           className="flex min-w-0 flex-1 items-center gap-2 text-left"

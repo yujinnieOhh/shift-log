@@ -16,6 +16,7 @@ export type UsageEvent =
   | "entry_move" // 다른 날짜로 옮기기
   | "temp_fill" // 온도 줄을 직전 값으로 채우기
   | "hvac_change" // 냉난방 가동 관 변경
+  | "weekly_check" // 위클리 할 일 체크하기·풀기
   | "error"; // 저장 실패 등 오류
 
 /**

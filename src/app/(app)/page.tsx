@@ -3,12 +3,14 @@ import { createClient } from "@/lib/supabase/server";
 import { listEntriesByDate, listUpcoming } from "@/lib/db/entries";
 import { listCategories } from "@/lib/db/categories";
 import { getDayNote } from "@/lib/db/dayNotes";
+import { listWeeklyChecks, listWeeklyTasks, type WeeklyTask } from "@/lib/db/weekly";
 import { listMovies } from "@/lib/db/movies";
 import { parseDateParam, today } from "@/lib/date";
 import type { Category, LogEntry, Movie } from "@/lib/db/types";
 import { DateNav } from "@/components/log/DateNav";
 import { SearchBox } from "@/components/SearchBox";
 import { DayNote } from "@/components/log/DayNote";
+import { WeeklyChecklist } from "@/components/log/WeeklyChecklist";
 import { LogBoard } from "@/components/log/LogBoard";
 import { errorMessage } from "@/lib/errors";
 
@@ -30,14 +32,20 @@ export default async function LogPage({ searchParams }: PageProps<"/">) {
   let movies: Movie[] = [];
   // 날짜별 "기본 정보". undefined = 그 기능의 테이블이 아직 없음(이때는 칸을 숨긴다), null = 저장한 적 없음.
   let dayNote: Awaited<ReturnType<typeof getDayNote>> | undefined;
+  // 위클리 할 일과 이 날짜의 체크. undefined = 테이블이 아직 없음(이때는 칸을 숨긴다).
+  let weekly: { tasks: WeeklyTask[]; checked: string[] } | undefined;
   let loadError: string | null = null;
   try {
-    [entries, upcoming, categories, movies, dayNote] = await Promise.all([
+    [entries, upcoming, categories, movies, dayNote, weekly] = await Promise.all([
       listEntriesByDate(supabase, date),
       listUpcoming(supabase, date),
       listCategories(supabase),
       listMovies(supabase),
       getDayNote(supabase, date).catch(() => undefined),
+      Promise.all([listWeeklyTasks(supabase), listWeeklyChecks(supabase, date)]).then(
+        ([tasks, checked]) => ({ tasks, checked }),
+        () => undefined,
+      ),
     ]);
   } catch (e) {
     loadError = errorMessage(e);
@@ -52,13 +60,30 @@ export default async function LogPage({ searchParams }: PageProps<"/">) {
         </Suspense>
       </DateNav>
 
-      {/* key: 날짜가 바뀌면 그 날짜의 내용으로 새로 만든다. 아래 LogBoard 와 형제라서 key 가 겹치지 않게 접두어를 붙인다. */}
-      {!loadError && dayNote !== undefined && (
-        <DayNote
-          key={`note-${date}`}
-          date={date}
-          initialContent={dayNote?.content ?? null}
-        />
+      {/* 기본 정보(왼쪽) · 위클리(오른쪽)를 같은 너비로 나란히. 좁은 화면에서는 위아래로 쌓는다.
+          둘 중 하나만 있으면(테이블을 아직 안 만든 경우) 한 칸이 전체 너비를 쓴다.
+          key: 날짜가 바뀌면 그 날짜의 내용으로 새로 만든다. */}
+      {!loadError && (dayNote !== undefined || weekly !== undefined) && (
+        <div
+          className={`grid items-start gap-3 ${dayNote !== undefined && weekly !== undefined ? "sm:grid-cols-2" : ""}`}
+        >
+          {dayNote !== undefined && (
+            <DayNote
+              key={`note-${date}`}
+              date={date}
+              initialContent={dayNote?.content ?? null}
+            />
+          )}
+          {weekly !== undefined && (
+            <WeeklyChecklist
+              key={`weekly-${date}`}
+              date={date}
+              today={todayStr}
+              tasks={weekly.tasks}
+              initialChecked={weekly.checked}
+            />
+          )}
+        </div>
       )}
 
       {loadError ? (
