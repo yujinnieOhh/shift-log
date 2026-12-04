@@ -11,11 +11,12 @@ import {
   type AirconEvent,
   type LatestTemp,
 } from "@/lib/db/temperature";
-import { buildIntervals, byHappened, formatMinutes, lastEvent, type Interval } from "@/lib/hvac";
+import { buildIntervals, byHappened, lastEvent, type Interval } from "@/lib/hvac";
 import { logEvent } from "@/lib/db/usage";
 import { formatChangedAt, formatShortDate, kstDateTime, kstDayRange, nowTime, toDateString, toTimeString } from "@/lib/date";
 import { Modal } from "@/components/Modal";
 import { TimeInput } from "@/components/TimeInput";
+import { HvacTimeline } from "./HvacTimeline";
 
 type Props = {
   /** 지금 보고 있는 날짜 "YYYY-MM-DD" (KST) */
@@ -32,6 +33,7 @@ type Props = {
 };
 
 const TIME = /^\d{2}:\d{2}$/;
+const floorMinute = (ms: number) => Math.floor(ms / 60_000) * 60_000;
 const list = (screens: number[]) => (screens.length === 0 ? "없음" : `${screens.join(" · ")}관`);
 
 /**
@@ -69,7 +71,7 @@ function ScreenChip({
         aria-describedby={tipId}
         className={`num inline-flex h-6 items-center rounded-sm border px-1.5 font-semibold disabled:cursor-wait disabled:opacity-50 ${
           on
-            ? "border-done-bd bg-done-bg text-done-t hover:border-done-solid"
+            ? "border-hvac-on-bd bg-hvac-on-bg text-hvac-on hover:border-hvac-on"
             : "border-border-strong bg-surface text-text-2 hover:border-text-3 hover:text-text"
         }`}
       >
@@ -101,7 +103,7 @@ function ScreenChip({
  *    - 관 버튼을 누르면 그 관 하나를 지금 시각으로 바로 켜고 끈다.
  *    - "가동 관 변경"에서는 여러 관을 체크로 한꺼번에 고르고, 실제로 바꾼 시각을 고쳐 넣을 수 있다.
  *      체크를 바꾼 관만 기록이 생긴다(켜져 있던 관의 체크를 빼면 "끔", 꺼져 있던 관을 체크하면 "켬", 그대로 둔 관은 아무 일 없음).
- * 2. 관별 가동 기록: 켜고 끈 일을 시간순 목록이 아니라 관마다 "11:02–11:12 · 12:09–12:40" 구간으로 묶어 보여 준다.
+ * 2. 관별 가동 기록: 켜고 끈 일을 관마다 07~23시 막대(빨강 ON · 파랑 OFF)로 보여 준다(HvacTimeline).
  *
  * 기록마다 시각이 두 개다. 작동 시각(실제로 켜고 끈 때, 고칠 수 있음)과 입력 시각(적은 때, 자동).
  */
@@ -116,10 +118,12 @@ export function HvacPanel({ date, today, initialDayEvents, initialBefore, latest
     return map;
   }, [initialBefore]);
 
-  // "지금"이 필요한 계산(가동 중 구간의 길이)은 1분마다 다시 한다.
-  const [nowMs, setNowMs] = useState(() => Date.now());
+  // "지금"이 필요한 계산(가동 중 구간의 길이, 막대의 지금 위치, "32분째 ON")은 분 단위로 한다.
+  // 분 단위로 자르는 이유: 서버가 그린 화면과 브라우저가 이어받는 화면의 "지금"이 몇 초 달라도 같은 값이 되게(어긋나면 React 가 경고한다).
+  // 15초마다 확인하고, 분이 바뀌었을 때만 실제로 다시 그린다(같은 값이면 React 가 넘어간다).
+  const [nowMs, setNowMs] = useState(() => floorMinute(Date.now()));
   useEffect(() => {
-    const timer = setInterval(() => setNowMs(Date.now()), 60_000);
+    const timer = setInterval(() => setNowMs(floorMinute(Date.now())), 15_000);
     return () => clearInterval(timer);
   }, []);
 
@@ -137,7 +141,13 @@ export function HvacPanel({ date, today, initialDayEvents, initialBefore, latest
         const last = lastEvent(events) ?? before[screen] ?? null;
         const intervals = buildIntervals(events, onAtStart, dayStartMs, isToday ? nowMs : dayEndMs);
         const totalMs = intervals.reduce((sum, iv) => sum + (iv.toMs - iv.fromMs), 0);
-        return { screen, intervals, totalMs, on: last?.is_on ?? false };
+        return {
+          screen,
+          intervals,
+          totalMs,
+          on: last?.is_on ?? false,
+          lastAtMs: last ? Date.parse(last.happened_at) : null,
+        };
       }),
     [dayEvents, before, dayStartMs, dayEndMs, isToday, nowMs],
   );
@@ -389,11 +399,11 @@ export function HvacPanel({ date, today, initialDayEvents, initialBefore, latest
           </div>
           <div className="flex flex-wrap items-center gap-x-4 gap-y-2 rounded-md border border-border bg-surface px-3 py-2.5 shadow-sm">
             <div className="flex items-center gap-2">
-              <span className="rounded-sm bg-done-solid px-1.5 py-0.5 text-label font-bold text-white">ON</span>
+              <span className="rounded-sm bg-hvac-on px-1.5 py-0.5 text-label font-bold text-white">ON</span>
               {chips(onScreens, true)}
             </div>
             <div className="flex items-center gap-2">
-              <span className="rounded-sm border border-border-strong px-1.5 py-0.5 text-label font-bold text-text-2">OFF</span>
+              <span className="rounded-sm bg-hvac-off px-1.5 py-0.5 text-label font-bold text-white">OFF</span>
               {chips(offScreens, false)}
             </div>
 
@@ -471,9 +481,9 @@ export function HvacPanel({ date, today, initialDayEvents, initialBefore, latest
                       <span className="text-text-3">바뀌는 관이 없습니다.</span>
                     ) : (
                       <>
-                        {toOn.length > 0 && <span className="font-semibold text-done-t">켜기 {list(toOn)}</span>}
+                        {toOn.length > 0 && <span className="font-semibold text-hvac-on">켜기 {list(toOn)}</span>}
                         {toOn.length > 0 && toOff.length > 0 && <span className="text-text-3"> / </span>}
-                        {toOff.length > 0 && <span className="font-semibold text-text">끄기 {list(toOff)}</span>}
+                        {toOff.length > 0 && <span className="font-semibold text-hvac-off">끄기 {list(toOff)}</span>}
                       </>
                     )}
                   </p>
@@ -533,7 +543,20 @@ export function HvacPanel({ date, today, initialDayEvents, initialBefore, latest
           <h2 id="hvac-log-title" className="text-title font-bold">
             냉난방 관별 가동 기록 <span className="num text-label font-semibold text-text-3">{formatShortDate(date, today)}</span>
           </h2>
-          <span className="text-label text-text-3">구간을 누르면 시각을 고치거나 지울 수 있습니다</span>
+          <span className="flex items-center gap-2 text-label text-text-3">
+            <span className="inline-flex items-center gap-1">
+              <span aria-hidden="true" className="h-2.5 w-2.5 bg-hvac-on" /> ON
+            </span>
+            <span className="inline-flex items-center gap-1">
+              <span aria-hidden="true" className="h-2.5 w-2.5 bg-hvac-off" /> OFF
+            </span>
+            {isToday && (
+              <span className="inline-flex items-center gap-1">
+                <span aria-hidden="true" className="h-2.5 w-2.5 bg-border" /> 아직
+              </span>
+            )}
+            <span>· 마우스를 올리면 시각이 보이고, 빨간 구간을 누르면 고치거나 지웁니다</span>
+          </span>
           <button
             type="button"
             onClick={openAdd}
@@ -542,36 +565,13 @@ export function HvacPanel({ date, today, initialDayEvents, initialBefore, latest
             ＋ 구간 직접 추가
           </button>
         </div>
-        <ul className="overflow-hidden rounded-md border border-border">
-          {perScreen.map(({ screen, intervals, totalMs }) => (
-            <li key={screen} className="flex items-baseline gap-3 px-3 py-1.5 odd:bg-surface even:bg-surface-2">
-              <span className="w-10 shrink-0 font-bold">{screen}관</span>
-              {intervals.length === 0 ? (
-                <span className="min-w-0 flex-1 text-text-3">–</span>
-              ) : (
-                <span className="flex min-w-0 flex-1 flex-wrap gap-1.5">
-                  {intervals.map((iv, i) => (
-                    <button
-                      key={iv.start?.id ?? iv.end?.id ?? i}
-                      type="button"
-                      onClick={() => openEdit(screen, iv)}
-                      title="시각 고치기 · 지우기"
-                      className={`num rounded-sm border px-1.5 py-0.5 font-semibold hover:border-ink ${
-                        iv.end ? "border-border-strong bg-surface" : "border-done-bd bg-done-bg text-done-t"
-                      }`}
-                    >
-                      {intervalLabel(iv)}
-                    </button>
-                  ))}
-                </span>
-              )}
-              {/* 1분이 안 되는 합계("0분")는 보여 주지 않는다 */}
-              {totalMs >= 30_000 && (
-                <span className="num shrink-0 text-meta text-text-3">합계 {formatMinutes(totalMs)}</span>
-              )}
-            </li>
-          ))}
-        </ul>
+        <HvacTimeline
+          rows={perScreen}
+          dayStartMs={dayStartMs}
+          nowMs={isToday ? nowMs : null}
+          intervalLabel={intervalLabel}
+          onEdit={openEdit}
+        />
       </section>
 
       {/* ── 구간 고치기 / 추가 창 ── */}

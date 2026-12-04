@@ -48,6 +48,14 @@
   --color-warn-bd: #f3d89e;
   --color-warn-solid: #e08a00;
 
+  /* 냉난방 가동(ON) 빨강 · 꺼짐(OFF) 파랑: 삼색 볼펜 잉크 같은 정석 빨강·파랑 */
+  --color-hvac-on: #d3262b;
+  --color-hvac-on-bg: #fdeced;
+  --color-hvac-on-bd: #f4c4c6;
+  --color-hvac-off: #1f45a8;
+  --color-hvac-off-bg: #e9eef9;
+  --color-hvac-off-bd: #c4d0ee;
+
   /* 모서리·그림자 */
   --radius-sm: 4px;
   --radius-md: 6px;
