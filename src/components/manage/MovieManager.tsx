@@ -275,9 +275,14 @@ export function MovieManager({ initialMovies, stats, today }: Props) {
 
   return (
     <div className="flex flex-col gap-3">
+      {/* 영화 추가는 맨 위(목록을 접어 두어도 바로 쓸 수 있게) */}
+      <div className="rounded-md border border-border bg-surface p-3 shadow-sm">
+        <h3 className="mb-2 font-semibold">영화 추가</h3>
+        <MovieForm today={today} movies={movies} submitLabel="추가" onSubmit={add} />
+      </div>
+
       {/* 영화 목록은 카드 하나: 맨 위 줄 = 접기/펼치기 버튼(큰 꺾쇠 + "접기/펼치기" 글자),
-          펼치면 같은 테두리 안에 한꺼번에 바꾸기 줄 → 영화 목록이 이어 붙는다. 접힌 상태는 이 컴퓨터에 기억.
-          접어도 아래 '영화 추가'는 그대로 보인다. */}
+          펼치면 같은 테두리 안에 한꺼번에 바꾸기 줄 → 영화 목록이 이어 붙는다. 접힌 상태는 이 컴퓨터에 기억. */}
       <div className="overflow-hidden rounded-md border border-border-strong bg-surface shadow-sm">
         <button
           type="button"
@@ -385,7 +390,7 @@ export function MovieManager({ initialMovies, stats, today }: Props) {
             <div className="flex flex-col gap-3 p-3">
               {current.length === 0 ? (
                 <p className="rounded-md border border-dashed border-border-strong px-3 py-6 text-center text-text-3">
-                  상영중이거나 개봉 예정인 영화가 없습니다. 아래에서 추가하세요.
+                  상영중이거나 개봉 예정인 영화가 없습니다. 위에서 추가하세요.
                 </p>
               ) : (
                 <div className="flex flex-col gap-1">
@@ -422,11 +427,6 @@ export function MovieManager({ initialMovies, stats, today }: Props) {
             </div>
           </div>
         )}
-      </div>
-
-      <div className="rounded-md border border-border bg-surface p-3 shadow-sm">
-        <h3 className="mb-2 font-semibold">영화 추가</h3>
-        <MovieForm today={today} movies={movies} submitLabel="추가" onSubmit={add} />
       </div>
 
       {removing && hasRecords(removing) ? (
