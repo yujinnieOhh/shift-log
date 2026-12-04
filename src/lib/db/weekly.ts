@@ -120,18 +120,35 @@ export async function createWeeklyTask(
   return data as WeeklyTask;
 }
 
-/** 이름·요일·규칙 고치기. 규칙을 바꾸면 지난 날짜 일지에도 바뀐 규칙으로 보인다. */
-export async function updateWeeklyTask(supabase: SupabaseClient, id: string, input: WeeklyTaskInput): Promise<WeeklyTask> {
-  const { data, error } = await supabase.from("weekly_tasks").update(input).eq("id", id).select().single();
+/**
+ * 이름·요일·규칙 고치기 = "오늘부터 새 규칙". 지난 날짜 일지는 예전 이름·규칙 그대로 남는다.
+ * DB 함수 revise_weekly_task(supabase/007) 가 한 번에 처리한다:
+ * 오늘 이전부터 있던 할 일이면 예전 것을 어제로 끝내고 새 할 일을 오늘부터 만든다(id 가 바뀐다).
+ * 오늘 만든 할 일이면 그 자리에서 고친다.
+ * @returns 고친 뒤의(오늘부터 쓰는) 할 일
+ */
+export async function updateWeeklyTask(
+  supabase: SupabaseClient,
+  id: string,
+  input: WeeklyTaskInput,
+  today: string,
+): Promise<WeeklyTask> {
+  const { data, error } = await supabase.rpc("revise_weekly_task", {
+    p_id: id,
+    p_title: input.title,
+    p_weekdays: input.weekdays,
+    p_weeks_of_month: input.weeks_of_month,
+    p_today: today,
+  });
   if (error) throw error;
   return data as WeeklyTask;
 }
 
 /**
- * 할 일 삭제. 지난 체크 기록을 지키기 위해 경우를 나눈다.
- * - 한 번도 체크한 적 없으면: 행을 지운다(남길 기록이 없다).
- * - 체크한 적 있으면: 지우지 않고 끝나는 날(ends_on)만 넣는다. 지난 일지에는 체크 기록과 함께 남고, 앞으로는 나오지 않는다.
- *   끝나는 날 = 어제. 단 오늘 이미 체크했으면 오늘(오늘 일지에서 체크한 기록이 갑자기 사라지지 않게).
+ * 할 일 삭제 = "앞으로 안 나오게". 지난 날짜 일지는 체크했든 안 했든 그대로 남긴다(그날 할 일이었다는 기록).
+ * - 행을 지우지 않고 끝나는 날(ends_on)만 넣는다. 끝나는 날 = 어제.
+ *   단 오늘 이미 체크했으면 오늘(오늘 일지에서 체크한 기록이 갑자기 사라지지 않게).
+ * - 오늘 만들고 오늘 체크하지 않은 할 일은 남길 날짜가 없으므로 행을 지운다.
  * @returns 실제로 지웠으면 "deleted", 끝나는 날만 넣었으면 "ended"
  */
 export async function removeWeeklyTask(
@@ -143,12 +160,11 @@ export async function removeWeeklyTask(
     .from("weekly_checks")
     .select("check_date")
     .eq("task_id", task.id)
-    .lte("check_date", today);
+    .eq("check_date", today);
   if (readError) throw readError;
 
-  const dates = (checks as { check_date: string }[]).map((c) => c.check_date);
-  const lastDay = dates.includes(today) ? today : addDays(today, -1);
-  if (dates.length === 0 || lastDay < task.starts_on) {
+  const lastDay = checks.length > 0 ? today : addDays(today, -1);
+  if (lastDay < task.starts_on) {
     const { error } = await supabase.from("weekly_tasks").delete().eq("id", task.id);
     if (error) throw error;
     return "deleted";

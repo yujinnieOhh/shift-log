@@ -55,7 +55,8 @@ export function WeeklyTaskManager({ initialTasks, today }: Props) {
 
   async function update(id: string, input: WeeklyTaskInput) {
     try {
-      const saved = await updateWeeklyTask(supabase, id, input);
+      // 고치면 오늘부터 새 할 일이 되어 id 가 바뀔 수 있다(지난 날짜는 예전 것 그대로). 목록에서는 바꿔 끼운다.
+      const saved = await updateWeeklyTask(supabase, id, input, today);
       setTasks((prev) => prev.map((t) => (t.id === id ? saved : t)));
       setEditingId(null);
       logEvent(supabase, "weekly_task_change", { action: "update", monthly: input.weeks_of_month !== null });
@@ -149,7 +150,7 @@ export function WeeklyTaskManager({ initialTasks, today }: Props) {
             <p>
               <strong className="font-semibold text-text">{removing.title}</strong> ({describeRule(removing)})
             </p>
-            <p className="mt-1">앞으로의 일지에 나오지 않습니다. 이미 체크한 기록은 지난 일지에 그대로 남습니다.</p>
+            <p className="mt-1">앞으로의 일지에 나오지 않습니다. 지난 일지에는 체크 여부와 함께 그대로 남습니다.</p>
           </>
         )}
       </ConfirmDialog>
