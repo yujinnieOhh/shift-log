@@ -19,6 +19,7 @@ export type UsageEvent =
   | "weekly_check" // 위클리 할 일 체크하기·풀기
   | "weekly_task_change" // 관리 화면에서 위클리 할 일 추가·수정·삭제
   | "movie_change" // 영화 추가·수정·삭제·여러 편 한꺼번에 바꾸기(관리 화면·영화 상세)
+  | "news_open" // 상단 바 [앱 소식] 열기 (meta: 그때 새 소식 수)
   | "error"; // 저장 실패 등 오류
 
 /**
