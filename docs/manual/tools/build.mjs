@@ -107,6 +107,8 @@ const p = await b.newPage({ viewport: { width: 1280, height: 720 } });
 await p.goto('file://' + OUTDIR + '/manual.html', { waitUntil: 'networkidle' });
 await p.evaluate(() => document.fonts.ready);
 await p.pdf({ path: OUTDIR + '/교대일지_사용설명서.pdf', width: '1280px', height: '720px', printBackground: true });
+// 앱 관리 탭에서 여는 사본(public/manual/manual.pdf). 기본 위치로 만들 때만 덮어쓴다.
+if (!process.argv[2]) { fs.mkdirSync(D + '/../../../public/manual', { recursive: true }); fs.copyFileSync(OUTDIR + '/교대일지_사용설명서.pdf', D + '/../../../public/manual/manual.pdf'); }
 // 미리보기 PNG (검토용)
 fs.mkdirSync(D + '/preview', { recursive: true });
 const n = await p.locator('section').count();

@@ -4,7 +4,7 @@
 
 - `slides.mjs` — **설명서 내용**(제목·단계 문구·어떤 그림을 쓰는지). 글만 고칠 때는 이 파일만 고치고 `node build.mjs`.
 - `cap.mjs` — 화면 캡처 + 보라색 번호 표시 → `img/`. 예: `node cap.mjs write list` (이름 생략하면 전부)
-- `build.mjs` — 슬라이드 HTML → PDF. `img/`에 새 캡처가 없으면 `../images/`를 그대로 쓴다.
+- `build.mjs` — 슬라이드 HTML → PDF. `img/`에 새 캡처가 없으면 `../images/`를 그대로 쓴다. 앱 관리 탭에서 여는 사본 `public/manual/manual.pdf`도 같이 덮어쓴다(바꾸면 관리 화면 링크의 `?v=` 날짜도 올릴 것).
 - `login.mjs` — 캡처 전용 Chrome 창을 띄워 **사람이 한 번 로그인**(AI는 비밀번호를 입력하지 않음). 로그인 정보는 `profile/`(커밋 안 함), 끝나면 지운다.
 
 캡처 순서: `npm i` → dev 서버(3000) 켜기 → `node login.mjs` → 예시 데이터 넣기 → `node cap.mjs` → `node build.mjs` → **예시 데이터 지우기** → `rm -rf profile`.
