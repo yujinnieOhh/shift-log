@@ -10,13 +10,14 @@ import type { Feedback } from "./types";
 export async function addFeedback(
   supabase: SupabaseClient,
   feedback: { id: string; content: string; page: string; user_agent: string | null },
-): Promise<Feedback> {
-  const { data, error } = await supabase.from("feedback").upsert(feedback, { onConflict: "id" }).select().single();
+): Promise<void> {
+  // 매장 계정은 피드백을 읽을 수 없어서(SQL 010) 저장한 행을 돌려받지 않는다.
+  // 같은 id 가 이미 있으면 건너뛴다(ON CONFLICT DO NOTHING) → 다시 보내도 한 건만 남고, 읽기 권한도 필요 없다.
+  const { error } = await supabase.from("feedback").upsert(feedback, { onConflict: "id", ignoreDuplicates: true });
   if (error) throw error;
-  return data as Feedback;
 }
 
-/** 받은 피드백 전부, 최근 것부터 */
+/** 받은 피드백 전부, 최근 것부터 (어드민만 읽을 수 있다) */
 export async function listFeedback(supabase: SupabaseClient): Promise<Feedback[]> {
   const { data, error } = await supabase.from("feedback").select("*").order("created_at", { ascending: false });
   if (error) throw error;

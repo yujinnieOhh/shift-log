@@ -17,6 +17,7 @@ import { movieNotices } from "@/lib/db/movies";
 import { Composer } from "./Composer";
 import { EntryList } from "./EntryList";
 import { LogAlerts } from "./LogAlerts";
+import type { NewsItem } from "@/lib/news";
 import { MovieNotices } from "./MovieNotices";
 import { useEntryBoard } from "./useEntryBoard";
 
@@ -31,6 +32,8 @@ type Props = {
   categories: Category[];
   /** 영화 목록(상영 중 + 종영). 영화 태그 선택에 쓴다. */
   initialMovies: Movie[];
+  /** 앱 소식(내리지 않은 글). 일지 맨 위 [알림]을 만드는 데 쓴다. */
+  news: NewsItem[];
 };
 
 const byCreated = (a: LogEntry, b: LogEntry) =>
@@ -67,6 +70,7 @@ export function LogBoard({
   initialUpcoming,
   categories,
   initialMovies,
+  news,
 }: Props) {
   const highlightId = useSyncExternalStore(
     subscribeHash,
@@ -196,7 +200,7 @@ export function LogBoard({
 
       {notice}
 
-      <LogAlerts date={date} today={today} />
+      <LogAlerts news={news} date={date} today={today} />
 
       {empty && (
         <p className="rounded-md border border-dashed border-border-strong px-3 py-6 text-center text-text-3">

@@ -5,6 +5,8 @@ import { listCategories } from "@/lib/db/categories";
 import { getDayNote } from "@/lib/db/dayNotes";
 import { listWeeklyChecks, listWeeklyTasks, type WeeklyTask } from "@/lib/db/weekly";
 import { listMovies } from "@/lib/db/movies";
+import { listVisibleNews } from "@/lib/db/appNews";
+import type { NewsItem } from "@/lib/news";
 import { parseDateParam, today } from "@/lib/date";
 import type { Category, LogEntry, Movie } from "@/lib/db/types";
 import { DateNav } from "@/components/log/DateNav";
@@ -30,13 +32,14 @@ export default async function LogPage({ searchParams }: PageProps<"/">) {
   let upcoming: LogEntry[] = [];
   let categories: Category[] = [];
   let movies: Movie[] = [];
+  let news: NewsItem[] = [];
   // 날짜별 "기본 정보". undefined = 그 기능의 테이블이 아직 없음(이때는 칸을 숨긴다), null = 저장한 적 없음.
   let dayNote: Awaited<ReturnType<typeof getDayNote>> | undefined;
   // 위클리 할 일과 이 날짜의 체크. undefined = 테이블이 아직 없음(이때는 칸을 숨긴다).
   let weekly: { tasks: WeeklyTask[]; checked: string[] } | undefined;
   let loadError: string | null = null;
   try {
-    [entries, upcoming, categories, movies, dayNote, weekly] = await Promise.all([
+    [entries, upcoming, categories, movies, dayNote, weekly, news] = await Promise.all([
       listEntriesByDate(supabase, date),
       listUpcoming(supabase, date),
       listCategories(supabase),
@@ -46,6 +49,7 @@ export default async function LogPage({ searchParams }: PageProps<"/">) {
         ([tasks, checked]) => ({ tasks, checked }),
         () => undefined,
       ),
+      listVisibleNews(supabase),
     ]);
   } catch (e) {
     loadError = errorMessage(e);
@@ -103,6 +107,7 @@ export default async function LogPage({ searchParams }: PageProps<"/">) {
           initialUpcoming={upcoming}
           categories={categories}
           initialMovies={movies}
+          news={news}
         />
       )}
     </main>

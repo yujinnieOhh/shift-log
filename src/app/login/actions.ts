@@ -1,11 +1,12 @@
 "use server";
 
 import { redirect } from "next/navigation";
+import { getMyRole } from "@/lib/db/members";
 import { createClient } from "@/lib/supabase/server";
 
 export type LoginState = { error?: string };
 
-/** 공유 계정 로그인. 성공하면 세션 쿠키가 설정되고 / 로 이동한다. */
+/** 로그인. 성공하면 세션 쿠키가 설정되고, 어드민 계정은 /admin, 매장 계정은 / (일지)로 이동한다. */
 export async function login(
   _prev: LoginState,
   formData: FormData,
@@ -22,7 +23,7 @@ export async function login(
     return { error: "로그인에 실패했습니다. 이메일과 비밀번호를 확인해 주세요." };
   }
 
-  redirect("/");
+  redirect((await getMyRole(supabase)) === "admin" ? "/admin" : "/");
 }
 
 /** 로그아웃. 매장 PC 에서는 거의 쓰지 않지만 계정 교체·테스트용으로 둔다. */

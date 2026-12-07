@@ -1,14 +1,14 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
-import { isNewNews, OPEN_APP_NEWS_EVENT, sortedNews, type NewsItem } from "@/content/appNews";
-import { formatShortDate } from "@/lib/date";
+import { isNewNews, NEW_DAYS, OPEN_APP_NEWS_EVENT, type NewsItem } from "@/lib/news";
 import { createClient } from "@/lib/supabase/client";
 import { logEvent } from "@/lib/db/usage";
 import { Modal } from "./Modal";
+import { NewsBody, NewsMeta } from "./news/NewsView";
 
 /**
- * 상단 바 오른쪽, 로그아웃 왼쪽의 [앱 소식] 버튼. 개발자가 매니저들에게 알리는 글(content/appNews.ts)을 창으로 보여 준다.
+ * 상단 바 오른쪽, 로그아웃 왼쪽의 [앱 소식] 버튼. 개발자가 매니저들에게 알리는 글(app_news, 어드민에서 씀)을 창으로 보여 준다.
  *
  * 매장 공지·앞으로의 일정을 모아 보는 "공지·일정" 패널(예정)과 헷갈리지 않게:
  * - 로그아웃과 같은 작은 글씨로, "앱·계정" 자리(오른쪽 끝)에 둔다. 매일 쓰는 매장 기능이 아니라 앱에 대한 소식이라서.
@@ -16,10 +16,9 @@ import { Modal } from "./Modal";
  * - 창 안: 새 소식은 위에 크게, 7일이 지난 글은 아래 "지난 소식"에 작은 회색 글씨로 남긴다(지우지 않는다).
  * - 일지의 [알림] 줄에서도 이 창을 연다(OPEN_APP_NEWS_EVENT).
  */
-export function AppNewsButton({ today }: { today: string }) {
+export function AppNewsButton({ news, today }: { news: NewsItem[]; today: string }) {
   const supabase = useMemo(() => createClient(), []);
   const [open, setOpen] = useState(false);
-  const news = useMemo(() => sortedNews(), []);
   const fresh = news.filter((n) => isNewNews(n, today));
   const past = news.filter((n) => !isNewNews(n, today));
 
@@ -69,10 +68,10 @@ export function AppNewsButton({ today }: { today: string }) {
         </p>
 
         <div className="mt-4 flex max-h-[65vh] flex-col overflow-y-auto border-t border-border">
-          {fresh.length === 0 && <p className="py-3 text-label text-text-3">최근 7일 동안 새 소식이 없어요.</p>}
+          {fresh.length === 0 && <p className="py-3 text-label text-text-3">최근 {NEW_DAYS}일 동안 새 소식이 없어요.</p>}
           <ol>
-            {fresh.map((item, i) => (
-              <li key={`${item.date}-${i}`} className="border-b border-border py-3">
+            {fresh.map((item) => (
+              <li key={item.id} className="border-b border-border py-3">
                 <NewsMeta item={item} today={today} />
                 <h3 className="mt-1 font-bold break-keep">{item.title}</h3>
                 <NewsBody body={item.body} className="text-text-2" />
@@ -86,8 +85,8 @@ export function AppNewsButton({ today }: { today: string }) {
                 지난 소식
               </h3>
               <ol className="text-label text-text-3">
-                {past.map((item, i) => (
-                  <li key={`${item.date}-${i}`} className="border-b border-border py-2 last:border-b-0">
+                {past.map((item) => (
+                  <li key={item.id} className="border-b border-border py-2 last:border-b-0">
                     <NewsMeta item={item} today={today} />
                     <h4 className="mt-0.5 font-semibold break-keep">{item.title}</h4>
                     <NewsBody body={item.body} />
@@ -99,53 +98,5 @@ export function AppNewsButton({ today }: { today: string }) {
         </div>
       </Modal>
     </>
-  );
-}
-
-/** 날짜(·시각) · 종류 · 새 소식 꼬리표 */
-function NewsMeta({ item, today }: { item: NewsItem; today: string }) {
-  const fresh = isNewNews(item, today);
-  return (
-    <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-label">
-      <span className="num text-text-3">
-        {formatShortDate(item.date, today)}
-        {item.time && ` ${item.time}`}
-      </span>
-      <span className="rounded-pill border border-border-strong px-1.5 text-meta text-text-3">{item.kind}</span>
-      {fresh && (
-        <span className="rounded-pill border border-warn-bd bg-warn-bg px-1.5 text-meta font-semibold text-warn-t">
-          새 소식
-        </span>
-      )}
-    </div>
-  );
-}
-
-/** 문단 목록을 그린다. 이어지는 "- " 문단들은 하나의 글머리 목록으로 묶는다. */
-function NewsBody({ body, className = "" }: { body: string[]; className?: string }) {
-  const blocks: (string | string[])[] = [];
-  for (const line of body) {
-    if (line.startsWith("- ")) {
-      const last = blocks[blocks.length - 1];
-      if (Array.isArray(last)) last.push(line.slice(2));
-      else blocks.push([line.slice(2)]);
-    } else {
-      blocks.push(line);
-    }
-  }
-  return (
-    <div className={`mt-1 flex flex-col gap-1 break-keep ${className}`}>
-      {blocks.map((b, i) =>
-        Array.isArray(b) ? (
-          <ul key={i} className="list-disc pl-5">
-            {b.map((t, j) => (
-              <li key={j}>{t}</li>
-            ))}
-          </ul>
-        ) : (
-          <p key={i}>{b}</p>
-        ),
-      )}
-    </div>
   );
 }
