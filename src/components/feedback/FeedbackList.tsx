@@ -4,7 +4,7 @@ import { useMemo, useState } from "react";
 import { createClient } from "@/lib/supabase/client";
 import { deleteFeedback } from "@/lib/db/feedback";
 import type { Feedback } from "@/lib/db/types";
-import { toDateString, toTimeString, formatShortDate } from "@/lib/date";
+import { dayOf, toTimeString, formatShortDate } from "@/lib/date";
 import { ConfirmDialog } from "@/components/ConfirmDialog";
 
 /** 주소를 사람이 읽는 화면 이름으로: "/?date=2026-11-25" → "일지 (11/25)" */
@@ -41,7 +41,7 @@ export function FeedbackList({ initial, today }: { initial: Feedback[]; today: s
   const days = useMemo(() => {
     const map = new Map<string, Feedback[]>();
     for (const f of items) {
-      const day = toDateString(new Date(f.created_at));
+      const day = dayOf(new Date(f.created_at));
       map.set(day, [...(map.get(day) ?? []), f]);
     }
     return [...map.entries()];

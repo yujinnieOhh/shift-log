@@ -14,7 +14,7 @@ import {
   type LatestTemp,
   type TemperatureRecord,
 } from "@/lib/db/temperature";
-import { nowHour, toTimeString } from "@/lib/date";
+import { DAY_START_HOUR, nowHour, toTimeString } from "@/lib/date";
 import { logEvent } from "@/lib/db/usage";
 import type { SaveState } from "@/lib/useAutosave";
 import { TempCell } from "./TempCell";
@@ -73,7 +73,11 @@ export function TemperatureGrid({ date, isToday, initialRecords, baseline, initi
 
   const currentHour = useSyncExternalStore(
     subscribeMinute,
-    () => nowHour(),
+    // 새벽 0~2시는 영업일의 끝(23시 다음)이라 24~26으로 센다. 그래야 "지금"이 첫 줄(07시)이 아니라 마지막 줄 쪽으로 간다.
+    () => {
+      const h = nowHour();
+      return h < DAY_START_HOUR ? h + 24 : h;
+    },
     () => -1,
   );
 

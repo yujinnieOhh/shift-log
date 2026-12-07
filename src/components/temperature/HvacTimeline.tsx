@@ -2,7 +2,7 @@
 
 import { HOURS } from "@/lib/db/temperature";
 import { formatMinutes, type Interval } from "@/lib/hvac";
-import { toTimeString } from "@/lib/date";
+import { DAY_START_HOUR, toTimeString } from "@/lib/date";
 
 export type ScreenTimeline = {
   screen: number;
@@ -17,7 +17,7 @@ export type ScreenTimeline = {
 
 type Props = {
   rows: ScreenTimeline[];
-  /** 그 날 0시 (밀리초) */
+  /** 그 영업일의 시작 = 그날 03시 (밀리초) */
   dayStartMs: number;
   /** 오늘이면 지금 시각(그 뒤는 "아직"으로 비워 둔다), 지난 날짜면 null */
   nowMs: number | null;
@@ -67,22 +67,25 @@ const clock = (ms: number) => toTimeString(new Date(ms).toISOString());
  * - 막대에 마우스를 올리면 그 구간의 시각과 길이가 말풍선으로 뜬다. 빨간 구간을 누르면 시각을 고치거나 지운다.
  * - 오른쪽 글자: 지금 상태가 얼마나 이어졌는지("32분째 ON", 오늘만) · 그 날 가동 합계.
  * - 07시 전이나 23시 뒤에 켜고 끈 기록이 있으면 그 날만 범위를 넓혀 그 시간까지 보여 준다(기록이 막대 밖으로 숨지 않게).
+ *   영업일은 03시 ~ 다음 날 03시라, 자정 뒤 기록은 24·01·02시 눈금으로 이어진다.
  */
 export function HvacTimeline({ rows, dayStartMs, nowMs, intervalLabel, onEdit }: Props) {
-  // 보여 줄 범위(시). 전날부터 이어진 구간(0시 시작)·다음 날로 이어진 구간(24시 끝)은 범위를 넓히지 않는다.
+  // 시(hour)는 그 날짜 0시부터 센다(03시 = 3, 다음 날 01시 = 25). 영업일 범위는 3 ~ 27.
+  const midnightMs = dayStartMs - DAY_START_HOUR * HOUR_MS;
+  // 보여 줄 범위(시). 전날부터 이어진 구간(시작 시각에 걸친 것)·다음 날로 이어진 구간(끝 시각에 걸친 것)은 범위를 넓히지 않는다.
   let startHour = FIRST_HOUR;
   let endHour = LAST_HOUR;
   for (const { intervals } of rows) {
     for (const iv of intervals) {
-      if (iv.start) startHour = Math.min(startHour, Math.floor((iv.fromMs - dayStartMs) / HOUR_MS));
-      if (iv.end || nowMs !== null) endHour = Math.max(endHour, Math.ceil((iv.toMs - dayStartMs) / HOUR_MS));
+      if (iv.start) startHour = Math.min(startHour, Math.floor((iv.fromMs - midnightMs) / HOUR_MS));
+      if (iv.end || nowMs !== null) endHour = Math.max(endHour, Math.ceil((iv.toMs - midnightMs) / HOUR_MS));
     }
   }
-  startHour = Math.max(0, startHour);
-  endHour = Math.min(24, endHour);
+  startHour = Math.max(DAY_START_HOUR, startHour);
+  endHour = Math.min(24 + DAY_START_HOUR, endHour);
 
-  const rangeFrom = dayStartMs + startHour * HOUR_MS;
-  const rangeTo = dayStartMs + endHour * HOUR_MS;
+  const rangeFrom = midnightMs + startHour * HOUR_MS;
+  const rangeTo = midnightMs + endHour * HOUR_MS;
   const knownTo = nowMs === null ? rangeTo : Math.min(Math.max(nowMs, rangeFrom), rangeTo);
   const span = rangeTo - rangeFrom;
   // 소수 셋째 자리까지만(서버와 브라우저가 그린 값이 글자 하나까지 같아야 한다)
@@ -106,7 +109,7 @@ export function HvacTimeline({ rows, dayStartMs, nowMs, intervalLabel, onEdit }:
                 (h - startHour) % 2 === 1 ? "hidden sm:block" : ""
               }`}
             >
-              {String(h).padStart(2, "0")}
+              {String(h % 24).padStart(2, "0")}
             </span>
           ))}
         </div>

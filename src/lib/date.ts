@@ -2,9 +2,17 @@
  * 날짜 유틸. 이 앱의 "날짜"는 전부 한국 시간(KST) 기준 YYYY-MM-DD 문자열이다.
  * Supabase 서버는 UTC 라 서버의 current_date 에 기대면 밤 9시 이후 날짜가 하루 밀린다.
  * 그래서 entry_date 는 항상 여기서 만든 값을 명시적으로 보낸다.
+ *
+ * 영업일: 이 앱의 하루는 0시가 아니라 새벽 3시(DAY_START_HOUR)에 바뀐다(매장 영업이 자정을 넘기기 때문).
+ * 그래서 "오늘"(today), "그 시각이 어느 날짜 일인지"(dayOf), "그 날짜의 시작·끝"(kstDayRange)은 전부 3시 기준이다.
+ * 달력 날짜 그대로가 필요할 때(시각 옆에 붙이는 날짜 표시 등)만 toDateString 을 쓴다.
  */
 
 const KST = "Asia/Seoul";
+
+/** 하루가 바뀌는 시각(시). 0~2시는 전날 영업일에 속한다. */
+export const DAY_START_HOUR = 3;
+const HOUR_MS = 3_600_000;
 
 /** Date → "YYYY-MM-DD" (KST). 인자가 없으면 지금. */
 export function toDateString(date: Date = new Date()): string {
@@ -12,9 +20,14 @@ export function toDateString(date: Date = new Date()): string {
   return new Intl.DateTimeFormat("sv-SE", { timeZone: KST }).format(date);
 }
 
-/** 오늘 날짜 (KST). */
+/** 그 시각이 속한 영업일 "YYYY-MM-DD". 새벽 0~2시는 전날. 인자가 없으면 지금. */
+export function dayOf(date: Date = new Date()): string {
+  return toDateString(new Date(date.getTime() - DAY_START_HOUR * HOUR_MS));
+}
+
+/** 오늘 영업일 (KST, 새벽 3시에 바뀜). */
 export function today(): string {
-  return toDateString();
+  return dayOf();
 }
 
 /** "YYYY-MM-DD" 에 n 일 더하기. 달력 날짜만 다루므로 UTC 정오 기준으로 계산해 DST·시간대 영향을 피한다. */
@@ -52,9 +65,9 @@ export function formatDateLabel(dateStr: string): string {
  * 다른 날 바뀌었으면(지난 항목을 오늘 완료 처리 등) "11/17 14:32".
  */
 export function formatChangedAt(iso: string, entryDate: string): string {
-  const changedDate = toDateString(new Date(iso));
-  if (changedDate === entryDate) return toTimeString(iso);
-  const [, m, d] = changedDate.split("-").map(Number);
+  if (dayOf(new Date(iso)) === entryDate) return toTimeString(iso);
+  // 날짜를 붙일 때는 시각과 맞도록 달력 날짜를 쓴다(새벽 1시면 그 다음 날 날짜).
+  const [, m, d] = toDateString(new Date(iso)).split("-").map(Number);
   return `${m}/${d} ${toTimeString(iso)}`;
 }
 
@@ -133,7 +146,17 @@ export function kstDateTime(dateStr: string, time: string): string {
   return `${dateStr}T${time}:00+09:00`;
 }
 
-/** 그 KST 날짜의 시작과 끝(다음 날 0시). 시각 칸으로 "이 날짜에 일어난 일"을 고를 때 쓴다. */
+/**
+ * 그 영업일 날짜 + "HH:mm" → DB 에 넣을 시각 문자열.
+ * 영업일은 새벽 3시까지라, 3시 전 시각(예: "01:30")은 달력으로는 다음 날이다.
+ */
+export function dayDateTime(dateStr: string, time: string): string {
+  const hour = Number(time.slice(0, 2));
+  return kstDateTime(hour < DAY_START_HOUR ? addDays(dateStr, 1) : dateStr, time);
+}
+
+/** 그 영업일의 시작과 끝(그날 03시 ~ 다음 날 03시). 시각 칸으로 "이 날짜에 일어난 일"을 고를 때 쓴다. */
 export function kstDayRange(dateStr: string): { from: string; to: string } {
-  return { from: kstDateTime(dateStr, "00:00"), to: kstDateTime(addDays(dateStr, 1), "00:00") };
+  const start = `${String(DAY_START_HOUR).padStart(2, "0")}:00`;
+  return { from: kstDateTime(dateStr, start), to: kstDateTime(addDays(dateStr, 1), start) };
 }

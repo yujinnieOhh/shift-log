@@ -121,7 +121,7 @@ export async function clearTemperature(
   if (error) throw error;
 }
 
-/** 그 날짜(KST)에 켜거나 끈 기록, 시각순 */
+/** 그 영업일(03시~다음 날 03시)에 켜거나 끈 기록, 시각순 */
 export async function listAirconEvents(supabase: SupabaseClient, date: string): Promise<AirconEvent[]> {
   const { from, to } = kstDayRange(date);
   const { data, error } = await supabase
@@ -208,7 +208,7 @@ export async function setHourSkipped(
 
 /**
  * 그 날짜가 시작되기 직전의 관별 마지막 기록.
- * "그 날 0시에 이미 켜져 있었는지"를 알아야 전날부터 이어진 가동 구간을 그릴 수 있다.
+ * "그 날 시작(03시)에 이미 켜져 있었는지"를 알아야 전날부터 이어진 가동 구간을 그릴 수 있다.
  */
 export async function listAirconBefore(supabase: SupabaseClient, date: string): Promise<AirconEvent[]> {
   const { from } = kstDayRange(date);

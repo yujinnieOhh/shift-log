@@ -11,7 +11,7 @@ import {
   type Movie,
   type Status,
 } from "@/lib/db/types";
-import { addDays, diffDays, toDateString } from "@/lib/date";
+import { addDays, dayOf, diffDays } from "@/lib/date";
 import { logEvent } from "@/lib/db/usage";
 import { movieNotices } from "@/lib/db/movies";
 import { Composer } from "./Composer";
@@ -131,7 +131,7 @@ export function LogBoard({
     const nextDate = addDays(date, 1);
     return all
       .filter((e) =>
-        isUpcomingOn(e, toDateString(new Date(e.created_at)), date, nextDate)
+        isUpcomingOn(e, dayOf(new Date(e.created_at)), date, nextDate)
       )
       .sort(byDateThenCreated);
   }, [all, date]);

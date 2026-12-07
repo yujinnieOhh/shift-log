@@ -19,7 +19,7 @@ export function lastEvent(events: AirconEvent[]): AirconEvent | null {
 }
 
 export type Interval = {
-  /** 켠 기록. 그 날 0시 전에 이미 켜져 있었으면 null */
+  /** 켠 기록. 그 날 시작(03시) 전에 이미 켜져 있었으면 null */
   start: AirconEvent | null;
   /** 끈 기록. 아직 켜져 있거나 다음 날로 이어지면 null */
   end: AirconEvent | null;
@@ -31,8 +31,8 @@ export type Interval = {
 /**
  * 한 관의 하루치 가동 구간.
  * @param dayEvents 그 날짜의 기록 (한 관)
- * @param onAtStart 그 날 0시에 이미 켜져 있었는지
- * @param dayStartMs 그 날 0시
+ * @param onAtStart 그 날 시작(03시)에 이미 켜져 있었는지
+ * @param dayStartMs 그 날 시작(03시)
  * @param untilMs 구간이 열려 있을 때 어디까지로 볼지 (오늘이면 지금, 지난 날이면 그 날 24시)
  */
 export function buildIntervals(

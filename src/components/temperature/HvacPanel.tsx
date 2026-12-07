@@ -13,7 +13,7 @@ import {
 } from "@/lib/db/temperature";
 import { buildIntervals, byHappened, lastEvent, type Interval } from "@/lib/hvac";
 import { logEvent } from "@/lib/db/usage";
-import { formatChangedAt, formatShortDate, kstDateTime, kstDayRange, nowTime, toDateString, toTimeString } from "@/lib/date";
+import { dayDateTime, dayOf, formatChangedAt, formatShortDate, kstDayRange, nowTime, toTimeString } from "@/lib/date";
 import { Modal } from "@/components/Modal";
 import { TimeInput } from "@/components/TimeInput";
 import { HvacTimeline } from "./HvacTimeline";
@@ -24,7 +24,7 @@ type Props = {
   today: string;
   /** 이 날짜의 켜고 끈 기록 */
   initialDayEvents: AirconEvent[];
-  /** 이 날짜가 시작되기 직전의 관별 마지막 기록 (0시에 이미 켜져 있었는지 알기 위해) */
+  /** 이 날짜가 시작되기 직전의 관별 마지막 기록 (그날 시작(03시)에 이미 켜져 있었는지 알기 위해) */
   initialBefore: AirconEvent[];
   /** 관별 가장 마지막 온도 기록. 현황에서 관 이름에 마우스를 올리면 보여 준다. */
   latestTemps: Record<number, LatestTemp>;
@@ -157,7 +157,7 @@ export function HvacPanel({ date, today, initialDayEvents, initialBefore, latest
   function upsertEvents(saved: AirconEvent[]) {
     setDayEvents((prev) => {
       const ids = new Set(saved.map((e) => e.id));
-      const inDay = saved.filter((e) => toDateString(new Date(e.happened_at)) === date);
+      const inDay = saved.filter((e) => dayOf(new Date(e.happened_at)) === date);
       return [...prev.filter((e) => !ids.has(e.id)), ...inDay].sort(byHappened);
     });
   }
@@ -248,7 +248,7 @@ export function HvacPanel({ date, today, initialDayEvents, initialBefore, latest
     }
     // 시각을 건드리지 않았으면 "지금 이 순간"(초까지)을 쓴다. 같은 분 안에 켰다 껐다 해도 순서가 뒤바뀌지 않는다.
     const clickedAt = new Date();
-    const happenedAt = pickTime === pickDefault ? clickedAt.toISOString() : kstDateTime(date, pickTime);
+    const happenedAt = pickTime === pickDefault ? clickedAt.toISOString() : dayDateTime(date, pickTime);
     if (Date.parse(happenedAt) > clickedAt.getTime() + 60_000) {
       setPickError("아직 오지 않은 시각입니다. 실제로 켜거나 끈 시각을 넣어 주세요.");
       return;
@@ -305,8 +305,8 @@ export function HvacPanel({ date, today, initialDayEvents, initialBefore, latest
       setFormError("시각을 24시간제로 입력해 주세요. 예: 13:05");
       return;
     }
-    const startAt = hasStart ? kstDateTime(date, startTime) : null;
-    const endAt = hasEnd ? kstDateTime(date, endTime) : null;
+    const startAt = hasStart ? dayDateTime(date, startTime) : null;
+    const endAt = hasEnd ? dayDateTime(date, endTime) : null;
     if (startAt && endAt && Date.parse(endAt) <= Date.parse(startAt)) {
       setFormError("끈 시각이 켠 시각보다 뒤여야 합니다.");
       return;

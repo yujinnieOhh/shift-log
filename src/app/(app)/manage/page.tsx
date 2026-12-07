@@ -73,7 +73,7 @@ export default async function ManagePage() {
         </div>
         <div className="flex gap-2">
           <a
-            href="/manual/manual.pdf?v=20261207"
+            href="/manual/manual.pdf?v=20261207-2"
             target="_blank"
             rel="noopener"
             className="inline-flex h-9 items-center rounded-md border border-border-strong bg-surface px-3 font-medium hover:bg-surface-2"
@@ -81,7 +81,7 @@ export default async function ManagePage() {
             열어 보기
           </a>
           <a
-            href="/manual/manual.pdf?v=20261207"
+            href="/manual/manual.pdf?v=20261207-2"
             download="교대일지_사용설명서.pdf"
             className="inline-flex h-9 items-center rounded-md border border-border-strong bg-surface px-3 font-medium hover:bg-surface-2"
           >
