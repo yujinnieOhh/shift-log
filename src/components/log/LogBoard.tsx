@@ -16,6 +16,7 @@ import { logEvent } from "@/lib/db/usage";
 import { movieNotices } from "@/lib/db/movies";
 import { Composer } from "./Composer";
 import { EntryList } from "./EntryList";
+import { LogAlerts } from "./LogAlerts";
 import { MovieNotices } from "./MovieNotices";
 import { useEntryBoard } from "./useEntryBoard";
 
@@ -49,6 +50,7 @@ const readHashId = () =>
  * 일지 화면.
  *
  * 항목은 한 목록(all)에 담고, 화면의 묶음들은 그 목록을 조건으로 걸러 보여 준다.
+ * - 알림: 앱이 저절로 만드는 줄(앱 소식에 새 글 등). 쓰거나 고칠 수 없고, 없으면 안 보인다 → LogAlerts
  * - 중요: 그 날짜에 중요로 떠 있는 항목 (다른 날 쓴 것도 포함)
  * - 카테고리별 묶음: 그 날짜에 쓴 나머지 항목을 운영·매점… 끼리 모은 것
  * - 다가오는 일정: 이 날짜보다 뒤의 항목 중, 이 날 등록했거나 일정이 바로 다음 날인 것
@@ -193,6 +195,8 @@ export function LogBoard({
       />
 
       {notice}
+
+      <LogAlerts date={date} today={today} />
 
       {empty && (
         <p className="rounded-md border border-dashed border-border-strong px-3 py-6 text-center text-text-3">
