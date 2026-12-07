@@ -1,11 +1,11 @@
 -- 교대일지 스키마 v2.0 (2026-12-07) — 어드민 계정 · 앱 소식 · 피드백 읽기 제한
 --
 -- ⚠️ 실행 순서
---   0. Supabase 대시보드 > Authentication > Users 에서 어드민으로 쓸 계정(lcpo)의 비밀번호를 **먼저 바꾼다.**
---      (매니저들이 쓴 적 있고 대화에도 노출됐던 비밀번호라, 그대로 어드민 권한을 주면 누구나 앱 소식을 쓰고 피드백을 볼 수 있다)
+--   0. 어드민 전용 계정을 Authentication > Users 에서 새로 만들어 둔다(매장 계정과 따로, 비밀번호는 매장에 알려 주지 않는다).
 --   1. 이 SQL 을 쓰는 앱 버전(어드민 화면이 있는 버전)을 **먼저 배포**하고 Ready 를 확인한다.
 --      옛 앱은 피드백을 보낸 뒤 그 행을 다시 읽어 오는데, 이 SQL 뒤에는 매장 계정이 피드백을 읽을 수 없어 보내기가 실패한다.
---   2. 아래 [어드민 지정] 줄의 이메일을 lcpo 계정 이메일로 바꾼 뒤 전체 실행.
+--   2. 아래 [어드민 지정] 의 이메일 자리를 어드민 계정 이메일로 바꾼 뒤 전체 실행.
+--      (리포에 실제 로그인 이메일을 남기지 않으려고 자리만 비워 둔다)
 --   3. 맨 아래 확인용 select 로 role 이 맞게 들어갔는지 본다.
 --
 -- 바뀌는 것
@@ -23,9 +23,14 @@ returns boolean language sql stable security definer set search_path = public as
   select exists (select 1 from members where user_id = auth.uid() and role = 'admin')
 $$;
 
--- [어드민 지정] 이메일을 lcpo 계정 것으로 바꾸기
-update members set role = 'admin'
-where user_id = (select id from auth.users where email = 'lcpo-계정-이메일로-바꾸기');
+-- [어드민 지정] 새 어드민 계정을 명단에 넣으면서 admin 으로. 이메일 자리를 바꾸기
+insert into members (user_id, note, role)
+select id, '어드민 (개발자)', 'admin' from auth.users where email = '어드민-계정-이메일'
+on conflict (user_id) do update set role = 'admin';
+
+-- (선택) 예전 lcpo 계정: 계정은 두되 명단에서 빼면 로그인해도 아무 데이터도 못 본다.
+-- 매니저들이 쓴 적 있고 비밀번호가 노출된 적 있어서, 당분간 안 쓸 거면 빼 두기를 권한다. 다시 쓰려면 insert 한 줄이면 된다.
+-- delete from members where user_id = (select id from auth.users where email = 'lcpo-계정-이메일');
 
 -- ===== 피드백: 매장은 보내기만, 읽기·지우기는 어드민 =====
 drop policy if exists "member all" on feedback;
@@ -62,5 +67,5 @@ insert into app_news (kind, title, body, posted_at) values
  '2026-12-07 20:08+09');
 
 -- ===== 확인 =====
--- select u.email, m.role, m.note from members m join auth.users u on u.id = m.user_id;
+-- select u.email, m.role, m.note from members m join auth.users u on u.id = m.user_id;   -- 어드민 계정 = admin, 9113 = store
 -- select kind, title, posted_at from app_news order by posted_at desc;
