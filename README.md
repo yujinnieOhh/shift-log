@@ -218,6 +218,14 @@
 
 두 층의 글꼴, 여백, 줄바꿈 규칙을 똑같이 맞춰 글자 위치가 정확히 겹치게 했습니다.
 
+### 화면 이동을 빠르게
+
+시범운영 중 "로그인하거나 탭을 옮길 때 오래 걸린다"는 이야기가 나와서, 화면 하나를 여는 데 드는 왕복을 줄였습니다.
+
+- **서버를 DB 옆에 둔다**: DB(Supabase)는 서울에 있는데, 서버 함수가 다른 대륙에 있으면 쿼리마다 대륙을 오갑니다. [`vercel.json`](vercel.json)에서 서버 함수 지역을 서울(`icn1`)로 고정했습니다.
+- **로그인 확인을 서버 안에서 끝낸다**: 화면을 옮길 때마다 [`proxy.ts`](src/proxy.ts)가 로그인을 확인합니다. 예전에는 매번 Supabase 인증 서버에 물어봤지만(`getUser`), 이제는 토큰 서명을 서버에서 직접 확인합니다(`getClaims`, ES256 공개 키를 한 번 받아 재사용). 데이터 차단은 어차피 DB의 RLS가 하므로 보안 수준은 같습니다.
+- **누르는 즉시 반응한다**: [`loading.tsx`](src/app/(app)/loading.tsx)를 두어, 새 화면이 준비되는 동안 회색 자리 표시가 바로 뜹니다. 메뉴 링크를 미리 받아 둘 때 이 화면도 함께 받아 두므로 탭을 누르는 순간 바뀝니다.
+
 ---
 
 ## 데이터 모델
@@ -282,7 +290,7 @@ docs/usage-log.md           사용 로그 이벤트 · 확인 쿼리
 1. **Supabase 준비**
    1. 새 프로젝트를 만들고 Authentication → Email에서 **회원가입(Allow new users to sign up)을 끕니다**.
    2. Users → Add user로 공유 계정을 하나 만듭니다(Auto Confirm 체크).
-   3. SQL Editor에서 `supabase/001_init.sql` ~ `008_movie_schedule.sql`을 **순서대로 한 번씩** 실행합니다.
+   3. SQL Editor에서 `supabase/001_init.sql` ~ `009_drop_movie_is_active.sql`을 **순서대로 한 번씩** 실행합니다.
    4. 만든 계정을 명단에 등록합니다. 아래 두 줄만 실행하세요.
       ```sql
       insert into members (user_id, note)

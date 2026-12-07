@@ -16,10 +16,7 @@ export type Category = {
   created_at: string;
 };
 
-/**
- * 영화. 상태(차주개봉·상영중·차주종영·종영)는 저장하지 않고 날짜로 계산한다 → movieStatus() (lib/db/movies.ts).
- * (DB 에 예전 is_active 칸이 남아 있지만 화면에서는 읽지 않는다. 008 SQL 참고)
- */
+/** 영화. 상태(차주개봉·상영중·차주종영·종영)는 저장하지 않고 날짜로 계산한다 → movieStatus() (lib/db/movies.ts). */
 export type Movie = {
   id: string;
   name: string;

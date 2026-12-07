@@ -91,7 +91,7 @@ export function MovieManager({ initialMovies, stats, today }: Props) {
 
   async function add(input: MovieInput) {
     try {
-      const saved = await createMovie(supabase, input.name, { ...input }, today);
+      const saved = await createMovie(supabase, input.name, { ...input });
       setMovies((prev) => (prev.some((m) => m.id === saved.id) ? prev : [...prev, saved]));
       logEvent(supabase, "movie_change", { action: "create", status: movieStatus(saved, today), count: 1 });
     } catch (e) {
@@ -102,7 +102,7 @@ export function MovieManager({ initialMovies, stats, today }: Props) {
 
   async function update(movie: Movie, input: MovieInput) {
     try {
-      const saved = await updateMovie(supabase, movie.id, input, today);
+      const saved = await updateMovie(supabase, movie.id, input);
       replace([saved]);
       setEditingId(null);
       logEvent(supabase, "movie_change", { action: "update", status: movieStatus(saved, today), count: 1 });
@@ -120,7 +120,7 @@ export function MovieManager({ initialMovies, stats, today }: Props) {
     setBulkMessage(null);
     // 영화마다 지금 날짜를 보고 기본 날짜를 채운다(이미 그 상태면 날짜를 그대로 둔다)
     const results = await Promise.allSettled(
-      selectedMovies.map((m) => updateMovie(supabase, m.id, datesForStatus(m, status, today), today)),
+      selectedMovies.map((m) => updateMovie(supabase, m.id, datesForStatus(m, status, today))),
     );
     const saved = results.flatMap((r) => (r.status === "fulfilled" ? [r.value] : []));
     const failed = results.length - saved.length;
@@ -203,7 +203,7 @@ export function MovieManager({ initialMovies, stats, today }: Props) {
     setRemoveBusy(true);
     setRemoveError(null);
     try {
-      const saved = await updateMovie(supabase, removing.id, datesForStatus(removing, "ended", today), today);
+      const saved = await updateMovie(supabase, removing.id, datesForStatus(removing, "ended", today));
       replace([saved]);
       setRemoving(null);
       logEvent(supabase, "movie_change", { action: "update", status: "ended", count: 1 });

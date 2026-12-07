@@ -34,10 +34,12 @@ export async function proxy(request: NextRequest) {
     },
   );
 
-  // getUser() 는 토큰을 서버에 검증한다. getSession() 은 쿠키를 믿기만 하므로 여기선 쓰지 않는다.
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
+  // getClaims() 는 토큰의 서명을 이 서버에서 직접 확인한다(프로젝트가 비대칭 서명 키 ES256 을 써서 가능).
+  // 예전의 getUser() 는 화면을 옮길 때마다 Supabase 인증 서버에 한 번씩 물어봐서 그만큼 느렸다.
+  // 서명 확인용 공개 키는 한 번 받아 두고 재사용하며, 만료된 토큰은 여기서 갱신한다.
+  // getSession() 은 쿠키를 검사 없이 믿으므로 쓰지 않는다. (실제 데이터 차단은 어차피 DB 의 RLS 가 한다)
+  const { data } = await supabase.auth.getClaims();
+  const user = data?.claims ?? null;
 
   const { pathname } = request.nextUrl;
   const isLoginPage = pathname.startsWith("/login");

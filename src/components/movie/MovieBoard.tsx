@@ -55,7 +55,7 @@ export function MovieBoard({ movie, initialEntries, initialMovies, today }: Prop
       note: input.note,
     };
     try {
-      const saved = await updateMovie(supabase, movie.id, patch, today);
+      const saved = await updateMovie(supabase, movie.id, patch);
       setInfo(saved);
       setEditing(false);
       logEvent(supabase, "movie_change", { action: "update", status: movieStatus(saved, today), count: 1 });

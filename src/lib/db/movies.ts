@@ -166,13 +166,6 @@ export async function listMovies(supabase: SupabaseClient): Promise<Movie[]> {
 export type MovieInput = Pick<Movie, "name" | "opens_on" | "last_day" | "kdm_expires_on" | "note">;
 
 /**
- * 예전 is_active 칸도 같이 적는다(종영이면 false). 지금 배포된 이전 버전 앱이 아직 이 칸을 읽고,
- * 008 SQL 을 다시 실행해도 되살린 영화가 다시 종영되지 않게 하려는 것. (이전 버전이 사라지면 지워도 된다)
- */
-const withLegacy = <T extends Partial<MovieDates>>(patch: T, today: string) =>
-  "last_day" in patch ? { ...patch, is_active: !(patch.last_day && patch.last_day < today) } : patch;
-
-/**
  * 새 영화 추가. 같은 이름이 이미 있으면(다른 사람이 방금 추가했거나 종영 목록에 있는 경우)
  * 새로 만들지 않고 그 영화를 돌려준다. → 같은 영화가 두 번 등록되지 않는다.
  * 일지의 영화 태그 창에서 만들면 이름만 들어간다(= 상영중).
@@ -181,11 +174,9 @@ export async function createMovie(
   supabase: SupabaseClient,
   rawName: string,
   extra: Partial<Omit<MovieInput, "name">> = {},
-  today?: string,
 ): Promise<Movie> {
   const name = cleanMovieName(rawName);
-  const row = today ? withLegacy({ ...extra, name }, today) : { ...extra, name };
-  const { data, error } = await supabase.from("movies").insert(row).select().single();
+  const { data, error } = await supabase.from("movies").insert({ ...extra, name }).select().single();
   if (!error) return data as Movie;
 
   // 23505 = 이름 중복(unique) 위반
@@ -208,10 +199,9 @@ export async function updateMovie(
   supabase: SupabaseClient,
   id: string,
   patch: Partial<MovieInput>,
-  today: string,
 ): Promise<Movie> {
   const row = patch.name === undefined ? patch : { ...patch, name: cleanMovieName(patch.name) };
-  const { data, error } = await supabase.from("movies").update(withLegacy(row, today)).eq("id", id).select().single();
+  const { data, error } = await supabase.from("movies").update(row).eq("id", id).select().single();
   if (error) throw error;
   return data as Movie;
 }
