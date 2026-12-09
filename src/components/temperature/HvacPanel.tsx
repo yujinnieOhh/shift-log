@@ -3,7 +3,11 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { createClient } from "@/lib/supabase/client";
 import {
-  SCREENS,
+  HVAC_UNITS,
+  hasTemperature,
+  unitLabel,
+  unitList,
+  unitObject,
   addAirconEvents,
   deleteAirconEvents,
   updateAirconEvent,
@@ -34,12 +38,11 @@ type Props = {
 
 const TIME = /^\d{2}:\d{2}$/;
 const floorMinute = (ms: number) => Math.floor(ms / 60_000) * 60_000;
-const list = (screens: number[]) => (screens.length === 0 ? "없음" : `${screens.join(" · ")}관`);
 
 /**
  * 현황의 관 버튼.
  * - 누르면 그 관을 바로 켜거나 끈다(지금 시각으로 기록). 시각을 고쳐 넣어야 하면 "가동 관 변경"을 쓴다.
- * - 마우스를 올리거나 키보드로 포커스를 주면 그 관의 가장 마지막 온도 기록을 보여 준다.
+ * - 마우스를 올리거나 키보드로 포커스를 주면 그 관의 가장 마지막 온도 기록을 보여 준다(로비·복도는 온도를 기록하지 않는다).
  *   켤지 끌지 정할 때 온도 표까지 내려가지 않고 온도를 바로 확인하려는 용도다.
  */
 function ScreenChip({
@@ -67,7 +70,7 @@ function ScreenChip({
         type="button"
         onClick={onToggle}
         disabled={busy}
-        aria-label={`${screen}관 ${on ? "켜짐, 누르면 끄기" : "꺼짐, 누르면 켜기"}`}
+        aria-label={`${unitLabel(screen)} ${on ? "켜짐, 누르면 끄기" : "꺼짐, 누르면 켜기"}`}
         aria-describedby={tipId}
         className={`num inline-flex h-6 items-center rounded-sm border px-1.5 font-semibold disabled:cursor-wait disabled:opacity-50 ${
           on
@@ -75,14 +78,16 @@ function ScreenChip({
             : "border-border-strong bg-surface text-text-2 hover:border-text-3 hover:text-text"
         }`}
       >
-        {screen}관
+        {unitLabel(screen)}
       </button>
       <span
         id={tipId}
         role="tooltip"
         className="pointer-events-none absolute top-full left-1/2 z-20 mt-1 hidden w-max -translate-x-1/2 rounded-md bg-ink px-2 py-1 text-label text-on-ink shadow-md group-focus-within:block group-hover:block"
       >
-        {latest ? (
+        {!hasTemperature(screen) ? (
+          "온도는 기록하지 않는 곳"
+        ) : latest ? (
           <>
             <span className="num font-bold">{formatTenths(latest.tenths)}℃</span>
             <span className="ml-1 opacity-80">({when})</span>
@@ -135,7 +140,7 @@ export function HvacPanel({ date, today, initialDayEvents, initialBefore, latest
   /** 관별: 이 날짜의 기록, 가동 구간, 지금(또는 그 날 끝) 켜져 있는지 */
   const perScreen = useMemo(
     () =>
-      SCREENS.map((screen) => {
+      HVAC_UNITS.map((screen) => {
         const events = dayEvents.filter((e) => e.screen_no === screen);
         const onAtStart = before[screen]?.is_on ?? false;
         const last = lastEvent(events) ?? before[screen] ?? null;
@@ -177,7 +182,7 @@ export function HvacPanel({ date, today, initialDayEvents, initialBefore, latest
       upsertEvents(saved);
       logEvent(supabase, "hvac_change", { on: on ? 0 : 1, off: on ? 1 : 0, backdated: false, via: "chip" });
     } catch {
-      setToggleError(`${screen}관을 ${on ? "끄지" : "켜지"} 못했습니다. 인터넷 연결을 확인하고 다시 눌러 주세요.`);
+      setToggleError(`${unitObject(screen)} ${on ? "끄지" : "켜지"} 못했습니다. 인터넷 연결을 확인하고 다시 눌러 주세요.`);
     } finally {
       setToggling((prev) => {
         const next = new Set(prev);
@@ -227,13 +232,13 @@ export function HvacPanel({ date, today, initialDayEvents, initialBefore, latest
   }, [pickerOpen]);
 
   // 전체: 모두 체크돼 있으면 전부 빼고, 하나라도 빠져 있으면 전부 체크한다(이미 체크된 관은 그대로).
-  const allChecked = SCREENS.every((s) => draft.has(s));
+  const allChecked = HVAC_UNITS.every((s) => draft.has(s));
   function toggleAll() {
-    setDraft(allChecked ? new Set() : new Set(SCREENS));
+    setDraft(allChecked ? new Set() : new Set(HVAC_UNITS));
   }
 
-  const toOn = SCREENS.filter((s) => draft.has(s) && !onScreens.includes(s));
-  const toOff = SCREENS.filter((s) => !draft.has(s) && onScreens.includes(s));
+  const toOn = HVAC_UNITS.filter((s) => draft.has(s) && !onScreens.includes(s));
+  const toOff = HVAC_UNITS.filter((s) => !draft.has(s) && onScreens.includes(s));
 
   async function applyPicker(e: React.FormEvent) {
     e.preventDefault();
@@ -446,8 +451,8 @@ export function HvacPanel({ date, today, initialDayEvents, initialBefore, latest
                       <span aria-hidden="true">{allChecked ? "☑" : "☐"}</span>
                       전체
                     </button>
-                    <div className="grid grid-cols-4 gap-1.5">
-                      {SCREENS.map((s) => {
+                    <div className="grid grid-cols-3 gap-1.5">
+                      {HVAC_UNITS.map((s) => {
                         const checked = draft.has(s);
                         return (
                           <label
@@ -469,7 +474,7 @@ export function HvacPanel({ date, today, initialDayEvents, initialBefore, latest
                               }
                               className="h-4 w-4 accent-hvac-on"
                             />
-                            {s}관
+                            {unitLabel(s)}
                           </label>
                         );
                       })}
@@ -481,9 +486,9 @@ export function HvacPanel({ date, today, initialDayEvents, initialBefore, latest
                       <span className="text-text-3">바뀌는 관이 없습니다.</span>
                     ) : (
                       <>
-                        {toOn.length > 0 && <span className="font-semibold text-hvac-on">켜기 {list(toOn)}</span>}
+                        {toOn.length > 0 && <span className="font-semibold text-hvac-on">켜기 {unitList(toOn)}</span>}
                         {toOn.length > 0 && toOff.length > 0 && <span className="text-text-3"> / </span>}
-                        {toOff.length > 0 && <span className="font-semibold text-hvac-off">끄기 {list(toOff)}</span>}
+                        {toOff.length > 0 && <span className="font-semibold text-hvac-off">끄기 {unitList(toOff)}</span>}
                       </>
                     )}
                   </p>
@@ -585,20 +590,20 @@ export function HvacPanel({ date, today, initialDayEvents, initialBefore, latest
           <h2 id="hvac-form-title" className="text-title font-bold">
             {form?.kind === "add"
               ? `가동 구간 추가 (${formatShortDate(date, today)})`
-              : `${form?.screen}관 가동 구간 고치기`}
+              : `${form ? unitLabel(form.screen) : ""} 가동 구간 고치기`}
           </h2>
 
           {form?.kind === "add" && (
             <label className="flex items-center gap-2">
-              <span className="w-16 text-label font-semibold text-text-2">상영관</span>
+              <span className="w-16 text-label font-semibold text-text-2">위치</span>
               <select
                 value={form.screen}
                 onChange={(e) => setForm({ kind: "add", screen: Number(e.target.value) })}
                 className="h-9 rounded-md border border-border-strong bg-surface px-2"
               >
-                {SCREENS.map((s) => (
+                {HVAC_UNITS.map((s) => (
                   <option key={s} value={s}>
-                    {s}관
+                    {unitLabel(s)}
                   </option>
                 ))}
               </select>

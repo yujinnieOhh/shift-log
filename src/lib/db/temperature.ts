@@ -1,8 +1,36 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { kstDayRange } from "@/lib/date";
 
-/** 상영관 번호 1~7 */
+/** 상영관 번호 1~7 — 온도를 기록하는 곳 */
 export const SCREENS = [1, 2, 3, 4, 5, 6, 7] as const;
+
+/**
+ * 냉난방을 켜고 끄는 곳 = 상영관 1~7 + 로비(8) + 복도(9). 로비·복도는 온도를 기록하지 않고 가동 여부만 남긴다.
+ * DB 에는 번호(aircon_events.screen_no)로 저장한다(SQL 011 에서 1~9 허용).
+ */
+export const HVAC_UNITS = [...SCREENS, 8, 9] as const;
+const UNIT_NAMES: Record<number, string> = { 8: "로비", 9: "복도" };
+
+/** 냉난방 위치 이름: "3관", "로비", "복도" */
+export const unitLabel = (no: number) => UNIT_NAMES[no] ?? `${no}관`;
+
+/** 이 위치가 온도를 기록하는 곳(상영관)인지 */
+export const hasTemperature = (no: number) => no >= 1 && no <= SCREENS.length;
+
+/** 위치 이름 + 목적격 조사: "3관을", "로비를" */
+export const unitObject = (no: number) => {
+  const label = unitLabel(no);
+  const last = label.charCodeAt(label.length - 1) - 0xac00;
+  return label + (last >= 0 && last % 28 !== 0 ? "을" : "를");
+};
+
+/** 여러 위치를 짧게: "1 · 3관 · 로비" (상영관은 번호만 잇고 끝에 "관") */
+export function unitList(nos: number[]): string {
+  if (nos.length === 0) return "없음";
+  const screens = nos.filter(hasTemperature);
+  const others = nos.filter((n) => !hasTemperature(n)).map(unitLabel);
+  return [...(screens.length ? [`${screens.join(" · ")}관`] : []), ...others].join(" · ");
+}
 /** 화면에 보여 주는 기록 시간대 07~23시 (매시). 날짜별로 일부 시간대를 "기록 안 함"으로 뺄 수 있다. */
 export const HOURS = Array.from({ length: 17 }, (_, i) => i + 7);
 

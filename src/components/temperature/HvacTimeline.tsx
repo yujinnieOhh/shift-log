@@ -1,6 +1,6 @@
 "use client";
 
-import { HOURS } from "@/lib/db/temperature";
+import { HOURS, unitLabel } from "@/lib/db/temperature";
 import { formatMinutes, type Interval } from "@/lib/hvac";
 import { DAY_START_HOUR, toTimeString } from "@/lib/date";
 
@@ -122,7 +122,7 @@ export function HvacTimeline({ rows, dayStartMs, nowMs, intervalLabel, onEdit }:
           const pieces = toPieces(intervals, rangeFrom, knownTo);
           return (
             <li key={screen} className={`${grid} border-t border-border py-1.5 first:border-t-0`}>
-              <span className="font-bold">{screen}관</span>
+              <span className="font-bold whitespace-nowrap">{unitLabel(screen)}</span>
 
               <div className="relative h-5 bg-border">
                 {pieces.map((p) => {
@@ -145,7 +145,7 @@ export function HvacTimeline({ rows, dayStartMs, nowMs, intervalLabel, onEdit }:
                       key={`on-${p.fromMs}`}
                       type="button"
                       onClick={() => onEdit(screen, p.interval!)}
-                      aria-label={`${screen}관 ${tip}, 누르면 고치기`}
+                      aria-label={`${unitLabel(screen)} ${tip}, 누르면 고치기`}
                       style={style}
                       className="group absolute inset-y-0 min-w-[3px] bg-hvac-on hover:z-30 hover:brightness-110 focus-visible:z-30"
                     >

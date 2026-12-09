@@ -14,7 +14,7 @@ import {
   type LatestTemp,
   type TemperatureRecord,
 } from "@/lib/db/temperature";
-import { DAY_START_HOUR, nowHour, toTimeString } from "@/lib/date";
+import { DAY_START_HOUR, nowHour } from "@/lib/date";
 import { logEvent } from "@/lib/db/usage";
 import type { SaveState } from "@/lib/useAutosave";
 import { TempCell } from "./TempCell";
@@ -341,15 +341,8 @@ export function TemperatureGrid({ date, isToday, initialRecords, baseline, initi
             {activeHours.map((hour) => {
               // "직전 값으로 채우기" 는 다음에 기록할 줄(처음 만나는 빈 줄)과 지금 시간대 줄에만 보여 준다.
               // 빈 줄마다 다 보이면 버튼이 열 몇 개씩 늘어서서 어지럽다.
-              const rowCells = SCREENS.map((s) => cells[cellKey(hour, s)]);
-              const filled = rowCells.filter(Boolean) as Cell[];
               const fillable = SCREENS.some((s) => !cells[cellKey(hour, s)] && prefillFor(hour, s) !== null);
               const canFill = fillable && (hour === nextFillHour || (isToday && hour === currentHour));
-              // 줄에서 가장 늦게 고친 시각 = 이 시간대를 마지막으로 기록한 때
-              const last = filled.reduce<string | null>(
-                (latest, c) => (latest === null || c.updated_at > latest ? c.updated_at : latest),
-                null,
-              );
               const isNow = isToday && hour === currentHour;
               const cellBorder = "border-b border-border";
 
@@ -381,11 +374,6 @@ export function TemperatureGrid({ date, isToday, initialRecords, baseline, initi
                   <td className={`px-2 ${cellBorder}`}>
                     {/* 한 줄 높이를 고정해야 다섯 줄이 정확히 보이므로 줄바꿈하지 않는다 */}
                     <div className="flex items-center gap-x-2 whitespace-nowrap">
-                      {last && (
-                        <span className="num text-meta text-text-3" title="이 시간대를 마지막으로 기록(수정)한 시각">
-                          {toTimeString(last)} 기록{filled.length < SCREENS.length ? ` (${filled.length}/7)` : ""}
-                        </span>
-                      )}
                       {canFill && (
                         <button
                           type="button"
